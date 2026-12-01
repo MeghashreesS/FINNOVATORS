@@ -1,1 +1,44 @@
 <!-- Package D | Every repayment: date, amount, confirmed or pending. -->
+{% extends "base.html" %}
+{% block title %}Repayment History{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Repayment History</h1>
+    <p class="page-subtitle mb-0">Confirmed repayments update balances; pending ones await lender confirmation.</p>
+  </div>
+  <a href="{{ url_for('loans.loans_list') }}" class="btn btn-outline-muted btn-sm">Loans</a>
+</div>
+
+<div class="fin-card">
+  {% if repayments %}
+    {% for r in repayments %}
+      <div class="list-row">
+        <div>
+          <div class="fw-bold small">
+            {% if r['borrower_id'] == uid %}
+              You paid {{ r['lender_name'] }}
+            {% else %}
+              {{ r['borrower_name'] }} paid you
+            {% endif %}
+          </div>
+          <div class="text-muted" style="font-size: 0.76rem;">
+            Loan #{{ r['loan_id'] }} (₹{{ "%.2f"|format(r['loan_amount']) }}) · {{ r['date'] }}
+          </div>
+        </div>
+        <div class="text-end">
+          <div class="fw-bold">₹{{ "%.2f"|format(r['amount']) }}</div>
+          {% if r['confirmed'] == 1 %}
+            <span class="status-badge status-confirmed">confirmed</span>
+          {% else %}
+            <span class="status-badge status-pending">pending</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-muted small mb-0">No repayments recorded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -15,3 +15,160 @@
 #
 # Savings are reported but NEVER subtracted in cash_left.
 # Round every returned amount to 2 decimals.
+
+from datetime import date
+import db
+
+
+def _r(value: float) -> float:
+    return round(float(value or 0.0), 2)
+
+
+def _user_profile(user_id: int) -> dict:
+    row = db.query(
+        "SELECT monthly_income, savings, emergency_reserve FROM users WHERE id = ?",
+        (user_id,),
+        one=True,
+    )
+    if row is None:
+        return {"monthly_income": 0.0, "savings": 0.0, "emergency_reserve": 0.0}
+    return {
+        "monthly_income": _r(row["monthly_income"]),
+        "savings": _r(row["savings"]),
+        "emergency_reserve": _r(row["emergency_reserve"]),
+    }
+
+
+def month_expenses(user_id: int) -> float:
+    """Sum expenses for the current calendar month only."""
+    current_ym = date.today().strftime("%Y-%m")
+    row = db.query(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM expenses
+        WHERE user_id = ? AND substr(date, 1, 7) = ?
+        """,
+        (user_id, current_ym),
+        one=True,
+    )
+    return _r(row["total"] if row else 0.0)
+
+
+def amount_owed(user_id: int) -> float:
+    """Remaining unpaid balance on loans where user_id is the borrower."""
+    row = db.query(
+        """
+        SELECT COALESCE(SUM(MAX(0, amount - amount_repaid)), 0) AS total
+        FROM loans
+        WHERE borrower_id = ? AND status != 'paid'
+        """,
+        (user_id,),
+        one=True,
+    )
+    return _r(row["total"] if row else 0.0)
+
+
+def amount_lent(user_id: int) -> float:
+    """Remaining unpaid balance on loans where user_id is the lender."""
+    row = db.query(
+        """
+        SELECT COALESCE(SUM(MAX(0, amount - amount_repaid)), 0) AS total
+        FROM loans
+        WHERE lender_id = ? AND status != 'paid'
+        """,
+        (user_id,),
+        one=True,
+    )
+    return _r(row["total"] if row else 0.0)
+
+
+def cash_left(user_id: int) -> float:
+    """income - month_expenses - emergency_reserve (savings are never subtracted)."""
+    profile = _user_profile(user_id)
+    spent = month_expenses(user_id)
+    return _r(profile["monthly_income"] - spent - profile["emergency_reserve"])
+
+
+def safe_to_repay(user_id: int) -> float:
+    """min(amount_owed, max(0, cash_left))."""
+    owed = amount_owed(user_id)
+    left = cash_left(user_id)
+    return _r(min(owed, max(0.0, left)))
+
+
+def safe_to_spend_or_lend(user_id: int) -> float:
+    """max(0, cash_left - amount_owed)."""
+    left = cash_left(user_id)
+    owed = amount_owed(user_id)
+    return _r(max(0.0, left - owed))
+
+
+def can_i_repay(user_id: int, amount: float) -> dict:
+    """Evaluate whether repaying `amount` fits within estimated cash_left."""
+    amt = _r(amount)
+    left = cash_left(user_id)
+    safe_repay_amt = safe_to_repay(user_id)
+
+    if amt <= 0:
+        return {
+            "ok": False,
+            "reason": "Enter an amount above ₹0 to check repayment affordability.",
+            "safe_to_repay": safe_repay_amt,
+            "shortfall": 0.0,
+        }
+
+    available = max(0.0, left)
+    if left <= 0:
+        shortfall = _r(amt)
+        return {
+            "ok": False,
+            "reason": (
+                f"Not recommended right now: your estimated cash left after expenses "
+                f"and emergency reserve is ₹{left:.2f}, so paying ₹{amt:.2f} would dip into your reserve."
+            ),
+            "safe_to_repay": safe_repay_amt,
+            "shortfall": shortfall,
+        }
+
+    if amt <= available:
+        remaining = _r(available - amt)
+        return {
+            "ok": True,
+            "reason": (
+                f"Estimated safe to repay ₹{amt:.2f}: you keep ₹{remaining:.2f} "
+                f"in cash left above your emergency reserve."
+            ),
+            "safe_to_repay": safe_repay_amt,
+            "shortfall": 0.0,
+        }
+
+    shortfall = _r(amt - available)
+    return {
+        "ok": False,
+        "reason": (
+            f"Not recommended right now: ₹{amt:.2f} exceeds your estimated cash left "
+            f"(₹{available:.2f}) by ₹{shortfall:.2f} and would cut into your emergency reserve."
+        ),
+        "safe_to_repay": safe_repay_amt,
+        "shortfall": shortfall,
+    }
+
+
+def summary(user_id: int) -> dict:
+    """Return all 9 financial summary figures rounded to 2 decimals."""
+    profile = _user_profile(user_id)
+    spent = month_expenses(user_id)
+    left = _r(profile["monthly_income"] - spent - profile["emergency_reserve"])
+    owed = amount_owed(user_id)
+    lent = amount_lent(user_id)
+    return {
+        "income": profile["monthly_income"],
+        "spent": spent,
+        "reserve": profile["emergency_reserve"],
+        "savings": profile["savings"],
+        "cash_left": left,
+        "owed": owed,
+        "lent": lent,
+        "safe_to_repay": _r(min(owed, max(0.0, left))),
+        "safe_to_spend_or_lend": _r(max(0.0, left - owed)),
+    }

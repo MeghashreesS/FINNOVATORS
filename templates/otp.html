@@ -1,1 +1,36 @@
 <!-- Package A | Shows the demo code. Must say "Demo OTP" on screen. -->
+{% extends "base.html" %}
+{% block title %}Verify Demo OTP{% endblock %}
+
+{% block content %}
+<div class="mt-2 mb-3">
+  <h1 class="page-title">Verify phone</h1>
+  <p class="page-subtitle">Simulated verification step for hackathon demo.</p>
+</div>
+
+<div class="fin-card">
+  <div class="otp-box">
+    <div class="small fw-bold text-uppercase mb-1" style="color: #92400e;">Demo OTP — no SMS is sent</div>
+    <div class="otp-code">{{ demo_otp }}</div>
+    <div class="small text-muted mt-1">Enter any 6 digits below to verify your account.</div>
+  </div>
+
+  <form method="post" action="{{ url_for('auth.otp_verify') }}">
+    <div class="mb-3">
+      <label class="form-label" for="otp">6-digit code</label>
+      <input
+        type="text"
+        class="form-control text-center fw-bold"
+        id="otp"
+        name="otp"
+        value="{{ demo_otp }}"
+        placeholder="123456"
+        maxlength="6"
+        inputmode="numeric"
+        required
+      >
+    </div>
+    <button type="submit" class="btn btn-teal w-100">Verify &amp; continue</button>
+  </form>
+</div>
+{% endblock %}

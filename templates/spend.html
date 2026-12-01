@@ -1,2 +1,174 @@
 <!-- Package C | Profile (income, savings, reserve) + expenses.
      Month total. Label every figure "estimate". -->
+{% extends "base.html" %}
+{% block title %}Spend &amp; Profile{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <h1 class="page-title">Spend &amp; Profile</h1>
+  <p class="page-subtitle mb-0">Manage monthly income, emergency reserve, and current-month expenses.</p>
+</div>
+
+<div class="metric-grid">
+  <div class="metric-card">
+    <div class="metric-label">Spent this month <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['spent']) }}</div>
+    <div class="metric-note">Current month ({{ current_ym }}) only</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Safe cash left <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
+    <div class="metric-note">Income − spent − reserve</div>
+  </div>
+</div>
+
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Monthly profile</h2>
+    <span class="estimate-tag">estimate inputs</span>
+  </div>
+  <form method="post" action="{{ url_for('money.profile_save') }}">
+    <div class="row g-2 mb-3">
+      <div class="col-4">
+        <label class="form-label" for="monthly_income">Income (₹)</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          class="form-control"
+          id="monthly_income"
+          name="monthly_income"
+          value="{{ '%.2f'|format(user['monthly_income']) }}"
+          required
+        >
+      </div>
+      <div class="col-4">
+        <label class="form-label" for="emergency_reserve">Reserve (₹)</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          class="form-control"
+          id="emergency_reserve"
+          name="emergency_reserve"
+          value="{{ '%.2f'|format(user['emergency_reserve']) }}"
+          required
+        >
+      </div>
+      <div class="col-4">
+        <label class="form-label" for="savings">Savings (₹)</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          class="form-control"
+          id="savings"
+          name="savings"
+          value="{{ '%.2f'|format(user['savings']) }}"
+          required
+        >
+      </div>
+    </div>
+    <p class="small text-muted mb-2">Savings (estimated ₹{{ "%.2f"|format(summary['savings']) }}) are tracked separately and never subtracted from cash left.</p>
+    <button type="submit" class="btn btn-teal w-100">Save profile</button>
+  </form>
+</div>
+
+<div class="fin-card">
+  <h2 class="section-title mb-2">Add expense</h2>
+  <form method="post" action="{{ url_for('money.expense_add') }}">
+    <div class="row g-2 mb-2">
+      <div class="col-6">
+        <label class="form-label" for="amount">Amount (₹)</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0.01"
+          class="form-control"
+          id="amount"
+          name="amount"
+          placeholder="e.g. 250"
+          required
+        >
+      </div>
+      <div class="col-6">
+        <label class="form-label" for="date">Date</label>
+        <input
+          type="date"
+          class="form-control"
+          id="date"
+          name="date"
+          value="{{ today_str }}"
+          required
+        >
+      </div>
+    </div>
+    <div class="mb-2">
+      <label class="form-label" for="category">Category</label>
+      <select class="form-select" id="category" name="category" required>
+        {% for cat in categories %}
+          <option value="{{ cat }}">{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="is_essential" name="is_essential" value="1">
+      <label class="form-check-label small fw-semibold" for="is_essential">Essential expense</label>
+    </div>
+    <button type="submit" class="btn btn-amber w-100">Add expense</button>
+  </form>
+</div>
+
+{% if breakdown %}
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">This month by category</h2>
+    <span class="estimate-tag">estimate</span>
+  </div>
+  {% for row in breakdown %}
+    <div class="list-row">
+      <span class="fw-semibold small">{{ row['category'] }}</span>
+      <span class="fw-bold">₹{{ "%.2f"|format(row['total']) }}</span>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Expense history ({{ expenses|length }})</h2>
+  </div>
+  {% if expenses %}
+    {% for exp in expenses %}
+      <div class="list-row">
+        <div>
+          <div class="fw-bold small">
+            {{ exp['category'] }}
+            {% if exp['is_essential'] %}
+              <span class="status-badge status-active ms-1">essential</span>
+            {% endif %}
+            {% if exp['date'][:7] != current_ym %}
+              <span class="status-badge status-pending ms-1">past month</span>
+            {% endif %}
+          </div>
+          <div class="text-muted" style="font-size: 0.76rem;">{{ exp['date'] }}</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="fw-bold">₹{{ "%.2f"|format(exp['amount']) }}</span>
+          <form method="post" action="{{ url_for('money.expense_delete', expense_id=exp['id']) }}">
+            <button
+              type="submit"
+              class="btn btn-outline-muted btn-sm py-1 px-2"
+              data-confirm="Delete this expense?"
+            >
+              Delete
+            </button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-muted small mb-0">No expenses logged yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

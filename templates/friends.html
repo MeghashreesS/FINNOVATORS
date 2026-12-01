@@ -1,1 +1,51 @@
 <!-- Package B | Friend list + add-by-phone form. -->
+{% extends "base.html" %}
+{% block title %}Friends{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Friends</h1>
+    <p class="page-subtitle mb-0">Lending and borrowing are only enabled with friends.</p>
+  </div>
+  <a href="{{ url_for('friends.contacts') }}" class="btn btn-soft btn-sm">Contacts</a>
+</div>
+
+<div class="fin-card">
+  <h2 class="section-title mb-2">Add a friend by phone</h2>
+  <form method="post" action="{{ url_for('friends.friend_add') }}" class="d-flex gap-2">
+    <input
+      type="tel"
+      class="form-control"
+      name="phone"
+      placeholder="10-digit phone number"
+      maxlength="10"
+      inputmode="numeric"
+      required
+    >
+    <button type="submit" class="btn btn-teal flex-shrink-0">Add</button>
+  </form>
+</div>
+
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Your friends ({{ friends|length }})</h2>
+  </div>
+  {% if friends %}
+    {% for f in friends %}
+      <div class="list-row">
+        <div>
+          <div class="fw-bold">{{ f['name'] }}</div>
+          <div class="text-muted small">{{ f['phone'] }}</div>
+        </div>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('loans.lend') }}" class="btn btn-soft btn-sm">Lend</a>
+          <a href="{{ url_for('loans.borrow') }}" class="btn btn-outline-muted btn-sm">Borrow</a>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-muted small mb-0">No friends added yet. Add someone by phone or check <a href="{{ url_for('friends.contacts') }}">Contacts</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

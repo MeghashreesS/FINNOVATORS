@@ -1,2 +1,91 @@
 <!-- Package D | Big "safe cash left" hero card, then the other 8 numbers
      and the quick actions. Every figure labelled "estimate". -->
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <div>
+    <h1 class="page-title mb-0">Hi, {{ user['name'] }}</h1>
+    <p class="page-subtitle mb-0">All figures below are estimates based on your entries.</p>
+  </div>
+</div>
+
+<div class="hero-card">
+  <div class="hero-eyebrow">
+    Safe cash left <span class="estimate-tag ms-1">estimate</span>
+  </div>
+  <div class="hero-amount">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
+  <p class="hero-sub">Income − spent this month − emergency reserve</p>
+</div>
+
+<div class="section-head">
+  <h2 class="section-title">Quick actions</h2>
+</div>
+<div class="quick-actions mb-3">
+  <a href="{{ url_for('loans.lend') }}" class="quick-btn">
+    <span class="quick-icon">↗</span>
+    <span>Lend</span>
+  </a>
+  <a href="{{ url_for('loans.borrow') }}" class="quick-btn">
+    <span class="quick-icon amber">↙</span>
+    <span>Borrow</span>
+  </a>
+  <a href="{{ url_for('money.spend') }}" class="quick-btn">
+    <span class="quick-icon">−</span>
+    <span>Add expense</span>
+  </a>
+  <a href="{{ url_for('loans.loans_list') }}" class="quick-btn">
+    <span class="quick-icon">✓</span>
+    <span>Repay</span>
+  </a>
+  <a href="{{ url_for('money.repay_check') }}" class="quick-btn">
+    <span class="quick-icon amber">?</span>
+    <span>Check afford.</span>
+  </a>
+  <a href="{{ url_for('friends.friends_list') }}" class="quick-btn">
+    <span class="quick-icon">+</span>
+    <span>Add friend</span>
+  </a>
+</div>
+
+<div class="section-head">
+  <h2 class="section-title">Your money overview</h2>
+  <span class="estimate-tag">all estimates</span>
+</div>
+<div class="metric-grid">
+  <div class="metric-card">
+    <div class="metric-label">Monthly income <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['income']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Spent this month <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['spent']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Emergency reserve <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['reserve']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">You owe <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['owed']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Owed to you <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['lent']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Safe to repay <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['safe_to_repay']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Safe to spend / lend <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['safe_to_spend_or_lend']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Savings (separate) <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['savings']) }}</div>
+    <div class="metric-note">Not counted in cash left</div>
+  </div>
+</div>
+{% endblock %}

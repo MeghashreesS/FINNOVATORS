@@ -1,1 +1,69 @@
 <!-- Package A | Phone + PIN. Demo quick-login buttons when DEMO_MODE. -->
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+<div class="mt-2 mb-3">
+  <h1 class="page-title">Welcome back</h1>
+  <p class="page-subtitle">Track friend loans and see estimated safe cash left.</p>
+</div>
+
+<div class="fin-card">
+  <form method="post" action="{{ url_for('auth.login') }}">
+    <div class="mb-3">
+      <label class="form-label" for="phone">10-digit phone number</label>
+      <input
+        type="tel"
+        class="form-control"
+        id="phone"
+        name="phone"
+        value="{{ phone or '' }}"
+        placeholder="e.g. 9876543210"
+        maxlength="10"
+        inputmode="numeric"
+        required
+      >
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="pin">4-digit PIN</label>
+      <input
+        type="password"
+        class="form-control"
+        id="pin"
+        name="pin"
+        placeholder="••••"
+        maxlength="4"
+        inputmode="numeric"
+        required
+      >
+    </div>
+    <button type="submit" class="btn btn-teal w-100">Log in</button>
+  </form>
+  <div class="text-center mt-3">
+    <span class="text-muted small">New here?</span>
+    <a class="fw-bold text-decoration-none small" style="color: var(--teal-700);" href="{{ url_for('auth.signup') }}">Create an account</a>
+  </div>
+</div>
+
+{% if demo_mode and demo_users %}
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Demo quick login</h2>
+    <span class="estimate-tag">PIN: 1234</span>
+  </div>
+  <p class="small text-muted mb-3">Jump into a pre-seeded account to test lending, repayments, and estimates.</p>
+  <div class="row g-2">
+    {% for u in demo_users %}
+    <div class="col-6">
+      <form method="post" action="{{ url_for('auth.demo_login', user_id=u['id']) }}">
+        <button type="submit" class="btn btn-soft w-100 text-start">
+          <div class="fw-bold small">{{ u['name'] }}</div>
+          <div class="text-muted" style="font-size: 0.72rem;">{{ u['phone'] }}</div>
+        </button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

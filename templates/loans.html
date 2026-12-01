@@ -1,2 +1,154 @@
 <!-- Package B | Loan cards with a progress bar, pending requests,
      repay form for the borrower, confirm button for the lender. -->
+{% extends "base.html" %}
+{% block title %}Loans{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Loans</h1>
+    <p class="page-subtitle mb-0">Repayments update balances only after lender confirmation.</p>
+  </div>
+</div>
+
+<div class="fin-card d-flex justify-content-between align-items-center">
+  <div>
+    <div class="metric-label">You owe <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['owed']) }}</div>
+  </div>
+  <div class="text-end">
+    <div class="metric-label">Owed to you <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['lent']) }}</div>
+  </div>
+</div>
+
+<div class="d-grid gap-2 d-flex mb-3">
+  <a href="{{ url_for('loans.lend') }}" class="btn btn-teal flex-fill">Lend money</a>
+  <a href="{{ url_for('loans.borrow') }}" class="btn btn-amber flex-fill">Borrow request</a>
+</div>
+
+{% if incoming_requests %}
+<div class="section-head">
+  <h2 class="section-title">Borrow requests for you</h2>
+</div>
+{% for req in incoming_requests %}
+<div class="fin-card">
+  <div class="d-flex justify-content-between align-items-start mb-2">
+    <div>
+      <div class="fw-bold">{{ req['borrower_name'] }} wants to borrow</div>
+      <div class="small text-muted">Due {{ req['due_date'] }} · Requested {{ req['created_at'][:10] }}</div>
+    </div>
+    <span class="status-badge status-pending">pending</span>
+  </div>
+  <div class="fs-4 fw-bold mb-2">₹{{ "%.2f"|format(req['amount']) }}</div>
+  <div class="d-flex gap-2">
+    <form method="post" action="{{ url_for('loans.request_accept', req_id=req['id']) }}" class="flex-fill">
+      <button type="submit" class="btn btn-teal btn-sm w-100">Accept</button>
+    </form>
+    <form method="post" action="{{ url_for('loans.request_decline', req_id=req['id']) }}" class="flex-fill">
+      <button type="submit" class="btn btn-outline-muted btn-sm w-100">Decline</button>
+    </form>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if outgoing_requests %}
+<div class="section-head">
+  <h2 class="section-title">Your pending borrow requests</h2>
+</div>
+{% for req in outgoing_requests %}
+<div class="fin-card">
+  <div class="d-flex justify-content-between align-items-start mb-2">
+    <div>
+      <div class="fw-bold">Requested from {{ req['lender_name'] }}</div>
+      <div class="small text-muted">Due {{ req['due_date'] }} · No balance change until accepted</div>
+    </div>
+    <span class="status-badge status-pending">{{ req['status'] }}</span>
+  </div>
+  <div class="d-flex justify-content-between align-items-center">
+    <div class="fs-5 fw-bold">₹{{ "%.2f"|format(req['amount']) }}</div>
+    <form method="post" action="{{ url_for('loans.request_cancel', req_id=req['id']) }}">
+      <button type="submit" class="btn btn-outline-muted btn-sm" data-confirm="Cancel this borrow request?">Cancel</button>
+    </form>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+
+<div class="section-head">
+  <h2 class="section-title">All loans ({{ loans|length }})</h2>
+</div>
+
+{% if loans %}
+  {% for loan in loans %}
+  <div class="fin-card">
+    <div class="d-flex justify-content-between align-items-start mb-1">
+      <div>
+        {% if loan['role'] == 'lender' %}
+          <div class="fw-bold">You lent to {{ loan['borrower_name'] }}</div>
+        {% else %}
+          <div class="fw-bold">You borrowed from {{ loan['lender_name'] }}</div>
+        {% endif %}
+        <div class="small text-muted">Due {{ loan['due_date'] }}</div>
+      </div>
+      <span class="status-badge status-{{ loan['status'] }}">{{ loan['status'].replace('_', ' ') }}</span>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-baseline mt-2">
+      <div>
+        <span class="fs-5 fw-bold">₹{{ "%.2f"|format(loan['left']) }}</span>
+        <span class="small text-muted">left of ₹{{ "%.2f"|format(loan['amount']) }}</span>
+      </div>
+      <div class="small fw-semibold" style="color: var(--teal-700);">
+        Repaid ₹{{ "%.2f"|format(loan['amount_repaid']) }}
+      </div>
+    </div>
+
+    <div class="fin-progress" aria-label="Repayment progress">
+      <div class="fin-progress-bar" style="width: {{ loan['progress_pct'] }}%;"></div>
+    </div>
+
+    {% if loan['pending_repayments'] %}
+      <div class="mt-2 pt-2 border-top">
+        {% for rep in loan['pending_repayments'] %}
+          <div class="d-flex justify-content-between align-items-center py-1">
+            <div>
+              <span class="status-badge status-pending me-1">Repayment waiting</span>
+              <span class="fw-bold small">₹{{ "%.2f"|format(rep['amount']) }}</span>
+              <span class="text-muted small">({{ rep['date'] }})</span>
+            </div>
+            {% if loan['role'] == 'lender' %}
+              <form method="post" action="{{ url_for('loans.repay_confirm', rep_id=rep['id']) }}">
+                <button type="submit" class="btn btn-teal btn-sm">Confirm</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if loan['role'] == 'borrower' and loan['status'] != 'paid' and loan['max_recordable'] > 0 %}
+      <form method="post" action="{{ url_for('loans.repay_record', loan_id=loan['id']) }}" class="d-flex gap-2 mt-2 pt-2 border-top">
+        <input
+          type="number"
+          step="0.01"
+          min="0.01"
+          max="{{ loan['max_recordable'] }}"
+          name="amount"
+          class="form-control form-control-sm"
+          placeholder="Repay up to ₹{{ '%.2f'|format(loan['max_recordable']) }}"
+          required
+        >
+        <button type="submit" class="btn btn-amber btn-sm flex-shrink-0">Record repay</button>
+      </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="fin-card text-center py-4">
+    <p class="text-muted small mb-2">No loans recorded yet.</p>
+    <a href="{{ url_for('loans.lend') }}" class="btn btn-teal btn-sm">Record a loan</a>
+  </div>
+{% endif %}
+{% endblock %}

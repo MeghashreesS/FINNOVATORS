@@ -1,1 +1,72 @@
 <!-- Package A | Name, 10-digit phone, 4-digit PIN entered twice. -->
+{% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
+
+{% block content %}
+<div class="mt-2 mb-3">
+  <h1 class="page-title">Create your account</h1>
+  <p class="page-subtitle">Set up a 4-digit PIN to keep your loan and spend info private.</p>
+</div>
+
+<div class="fin-card">
+  <form method="post" action="{{ url_for('auth.signup') }}">
+    <div class="mb-3">
+      <label class="form-label" for="name">Full name</label>
+      <input
+        type="text"
+        class="form-control"
+        id="name"
+        name="name"
+        value="{{ name or '' }}"
+        placeholder="e.g. Ananya Rao"
+        required
+      >
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="phone">10-digit phone number</label>
+      <input
+        type="tel"
+        class="form-control"
+        id="phone"
+        name="phone"
+        value="{{ phone or '' }}"
+        placeholder="e.g. 9988776655"
+        maxlength="10"
+        inputmode="numeric"
+        required
+      >
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="pin">4-digit PIN</label>
+      <input
+        type="password"
+        class="form-control"
+        id="pin"
+        name="pin"
+        placeholder="••••"
+        maxlength="4"
+        inputmode="numeric"
+        required
+      >
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="pin_confirm">Confirm 4-digit PIN</label>
+      <input
+        type="password"
+        class="form-control"
+        id="pin_confirm"
+        name="pin_confirm"
+        placeholder="••••"
+        maxlength="4"
+        inputmode="numeric"
+        required
+      >
+    </div>
+    <button type="submit" class="btn btn-teal w-100">Continue to Demo OTP</button>
+  </form>
+  <div class="text-center mt-3">
+    <span class="text-muted small">Already registered?</span>
+    <a class="fw-bold text-decoration-none small" style="color: var(--teal-700);" href="{{ url_for('auth.login') }}">Log in</a>
+  </div>
+</div>
+{% endblock %}

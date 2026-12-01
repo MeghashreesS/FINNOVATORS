@@ -1,8 +1,63 @@
-# Package A  |  owner: <name>
+# Package A  |  owner: Megha
 # Creates the Flask app and registers every blueprint. Keep this file thin.
 #
 #   app = Flask(__name__), load config.py, init_db()
-#   register: auth, friends, loans, money, home, extras, family
+#   register: auth, friends, loans, money, home
 #   if __name__ == "__main__": app.run(debug=True)
 #
 # The whole project must start with:  python app.py
+
+from flask import Flask, render_template_string, session, url_for
+from auth import auth_bp
+import db
+from friends import friends_bp
+from home import home_bp
+from loans import loans_bp
+from money import money_bp
+
+
+def create_app() -> Flask:
+    app = Flask(__name__)
+    app.config.from_pyfile("config.py")
+
+    db.init_db(app)
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(friends_bp)
+    app.register_blueprint(loans_bp)
+    app.register_blueprint(money_bp)
+    app.register_blueprint(home_bp)
+
+    @app.errorhandler(403)
+    def forbidden(err):
+        back = url_for("home.home") if session.get("user_id") else url_for("auth.login")
+        return render_template_string(
+            '{% extends "base.html" %}{% block title %}Access Denied{% endblock %}'
+            '{% block content %}<div class="fin-card text-center py-4 mt-3">'
+            '<h1 class="page-title">Access denied</h1>'
+            '<p class="text-muted small">You do not have permission to view or change that item.</p>'
+            '<a href="{{ back }}" class="btn btn-teal btn-sm">Go back</a>'
+            '</div>{% endblock %}',
+            back=back,
+        ), 403
+
+    @app.errorhandler(404)
+    def not_found(err):
+        back = url_for("home.home") if session.get("user_id") else url_for("auth.login")
+        return render_template_string(
+            '{% extends "base.html" %}{% block title %}Not Found{% endblock %}'
+            '{% block content %}<div class="fin-card text-center py-4 mt-3">'
+            '<h1 class="page-title">Not found</h1>'
+            '<p class="text-muted small">That page or record does not exist.</p>'
+            '<a href="{{ back }}" class="btn btn-teal btn-sm">Go back</a>'
+            '</div>{% endblock %}',
+            back=back,
+        ), 404
+
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(debug=True)

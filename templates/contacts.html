@@ -1,1 +1,47 @@
 <!-- Package B | Seeded contacts. Registered -> Add, otherwise -> "Invite". -->
+{% extends "base.html" %}
+{% block title %}Contacts{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Phone Contacts</h1>
+    <p class="page-subtitle mb-0">Simulated contacts list for quick friend discovery.</p>
+  </div>
+  <a href="{{ url_for('friends.friends_list') }}" class="btn btn-outline-muted btn-sm">Back</a>
+</div>
+
+<div class="fin-card">
+  {% if contacts %}
+    {% for c in contacts %}
+      <div class="list-row">
+        <div>
+          <div class="fw-bold">{{ c['name'] }}</div>
+          <div class="text-muted small">{{ c['phone'] }}</div>
+        </div>
+        <div>
+          {% if c['registered'] %}
+            {% if c['is_friend'] %}
+              <span class="status-badge status-accepted">Friends</span>
+            {% else %}
+              <form method="post" action="{{ url_for('friends.contact_add', user_id=c['user_id']) }}">
+                <button type="submit" class="btn btn-teal btn-sm">Add</button>
+              </form>
+            {% endif %}
+          {% else %}
+            <button
+              type="button"
+              class="btn btn-outline-muted btn-sm"
+              onclick="alert('Demo mode: SMS invites are simulated. Share Finnovators with {{ c['name'] }} ({{ c['phone'] }})!')"
+            >
+              Invite
+            </button>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-muted small mb-0">No contacts found.</p>
+  {% endif %}
+</div>
+{% endblock %}
