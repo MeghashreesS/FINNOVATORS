@@ -1,0 +1,5 @@
+-- Package A  |  owner: <name>
+-- All 9 CREATE TABLE statements, copied exactly from CONTRACT.md section 2.
+-- Tables: users, friends, loans, loan_requests, repayments,
+--         expenses, instalment_plans, family_links, transactions
+-- Do not rename a single column. Three other people are typing these names.
