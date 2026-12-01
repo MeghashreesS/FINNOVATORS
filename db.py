@@ -67,7 +67,11 @@ def execute(sql: str, args=()) -> int:
 
 
 def init_db(app=None) -> None:
-    """Create and seed the SQLite database from schema.sql if the file is missing."""
+    """Create and seed the SQLite database from schema.sql if the file is missing.
+
+    If schema.sql or seed.py fails halfway, the half-built .db file is deleted
+    so the next start tries again instead of skipping setup forever.
+    """
     if app is not None:
         app.teardown_appcontext(close_db)
 
@@ -79,17 +83,22 @@ def init_db(app=None) -> None:
     with open(schema_path, "r", encoding="utf-8") as f:
         schema_sql = f.read()
 
-    conn = sqlite3.connect(db_path)
     try:
-        conn.executescript(schema_sql)
-        conn.commit()
-    finally:
-        conn.close()
+        conn = sqlite3.connect(db_path)
+        try:
+            conn.executescript(schema_sql)
+            conn.commit()
+        finally:
+            conn.close()
 
-    import seed
-    if hasattr(seed, "seed_data"):
-        if app is not None:
-            with app.app_context():
+        import seed
+        if hasattr(seed, "seed_data"):
+            if app is not None:
+                with app.app_context():
+                    seed.seed_data()
+            else:
                 seed.seed_data()
-        else:
-            seed.seed_data()
+    except Exception:
+        if os.path.exists(db_path):
+            os.remove(db_path)
+        raise

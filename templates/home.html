@@ -11,6 +11,32 @@
   </div>
 </div>
 
+{% if active_parents %}
+  {% for p in active_parents %}
+  <div class="notice-banner d-flex justify-content-between align-items-center mb-2">
+    <span>Linked to {{ p['parent_name'] }} (read-only view)</span>
+    <a href="{{ url_for('family.family') }}" class="btn btn-outline-muted btn-sm">Manage</a>
+  </div>
+  {% endfor %}
+{% endif %}
+
+{% if pending_items and pending_items['total'] > 0 and attention_items %}
+<div class="attention-card mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="fw-bold small text-uppercase" style="letter-spacing: 0.04em; color: #92400e;">Attention needed</span>
+    <span class="badge-count">{{ pending_items['total'] }}</span>
+  </div>
+  <div class="d-flex flex-column gap-1">
+    {% for item in attention_items %}
+      <a href="{{ item['url'] }}" class="attention-link">
+        <span>{{ item['text'] }}</span>
+        <span aria-hidden="true">→</span>
+      </a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <div class="hero-card">
   <div class="hero-eyebrow">
     Safe cash left <span class="estimate-tag ms-1">estimate</span>
@@ -18,6 +44,13 @@
   <div class="hero-amount">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
   <p class="hero-sub">Income − spent this month − emergency reserve</p>
 </div>
+
+{% if summary['safe_to_spend_or_lend'] <= 0 %}
+<div class="warning-banner d-flex justify-content-between align-items-center gap-2 mb-3">
+  <span>Estimated safe-to-spend is ₹0.00. Need outside options?</span>
+  <a href="{{ url_for('extras.banks') }}" class="btn btn-amber btn-sm flex-shrink-0">Bank loans</a>
+</div>
+{% endif %}
 
 <div class="section-head">
   <h2 class="section-title">Quick actions</h2>

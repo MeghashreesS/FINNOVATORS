@@ -1,2 +1,82 @@
-<!-- Package D | Parent's READ-ONLY view of a child.
-     No edit, repay or lend controls anywhere on this page. -->
+<!-- Package D | F8 Parent read-only view of a child. No edit, repay, lend, or settings controls. -->
+{% extends "base.html" %}
+{% block title %}{{ child['name'] }} (Read-Only){% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title mb-0">{{ child['name'] }}</h1>
+    <p class="page-subtitle mb-0">Parent read-only view · All figures are estimates</p>
+  </div>
+  <a href="{{ url_for('family.family') }}" class="btn btn-outline-muted btn-sm">Back</a>
+</div>
+
+<div class="notice-banner mb-3">
+  Read-only view: you can monitor spending, balances, and overdue alerts. No changes can be made here.
+</div>
+
+<div class="metric-grid">
+  <div class="metric-card">
+    <div class="metric-label">Spent this month <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['spent']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Total owed <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['owed']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Total lent <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['lent']) }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Safe cash left <span class="estimate-tag">estimate</span></div>
+    <div class="metric-value">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
+  </div>
+</div>
+
+{% if overdue_alerts %}
+<div class="fin-card" style="border-color: #fecaca; background: var(--danger-bg);">
+  <h2 class="section-title mb-2" style="color: var(--danger-text);">Overdue alerts</h2>
+  {% for alert in overdue_alerts %}
+    <div class="small fw-semibold mb-1" style="color: var(--danger-text);">
+      {% if alert['role'] == 'borrower' %}
+        Owes ₹{{ "%.2f"|format(alert['amount']) }} to {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
+      {% else %}
+        ₹{{ "%.2f"|format(alert['amount']) }} from {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Loans ({{ loans|length }})</h2>
+  </div>
+  {% if loans %}
+    {% for loan in loans %}
+      <div class="list-row">
+        <div>
+          <div class="fw-bold small">
+            {% if loan['role'] == 'lender' %}
+              Lent to {{ loan['borrower_name'] }}
+            {% else %}
+              Borrowed from {{ loan['lender_name'] }}
+            {% endif %}
+          </div>
+          <div class="text-muted" style="font-size: 0.76rem;">
+            Due {{ loan['due_date'] }}
+            {% if loan['is_overdue'] %}<span class="status-badge status-declined ms-1">overdue</span>{% endif %}
+          </div>
+        </div>
+        <div class="text-end">
+          <div class="fw-bold">₹{{ "%.2f"|format(loan['left']) }} left</div>
+          <span class="status-badge status-{{ loan['status'] }}">{{ loan['status'].replace('_', ' ') }}</span>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-muted small mb-0">No loans recorded.</p>
+  {% endif %}
+</div>
+{% endblock %}

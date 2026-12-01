@@ -43,6 +43,7 @@ def _are_friends(user_a: int, user_b: int) -> bool:
 @login_required
 def friends_list():
     uid = current_user_id()
+    me = current_user()
     friends = db.query(
         """
         SELECT u.id, u.name, u.phone, f.created_at
@@ -53,7 +54,25 @@ def friends_list():
         """,
         (uid,),
     )
-    return render_template("friends.html", friends=friends)
+    transactions = db.query(
+        """
+        SELECT t.*, sender.name AS from_name, receiver.name AS to_name
+        FROM transactions t
+        JOIN users sender ON sender.id = t.from_user_id
+        JOIN users receiver ON receiver.id = t.to_user_id
+        WHERE t.from_user_id = ? OR t.to_user_id = ?
+        ORDER BY t.id DESC
+        LIMIT 10
+        """,
+        (uid, uid),
+    )
+    return render_template(
+        "friends.html",
+        friends=friends,
+        transactions=transactions,
+        demo_balance=round(float(me["savings"]) if me else 0.0, 2),
+        uid=uid,
+    )
 
 
 @friends_bp.route("/friends/add", methods=["POST"])

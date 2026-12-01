@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # Package A  |  owner: Megha
 # Blueprint: auth. Feature F1.
 #
@@ -8,6 +10,9 @@
 #
 # PIN hashing with werkzeug.security. 5 failures -> locked_until = now + 5 minutes.
 # Never log or print a PIN.
+#
+# Signup flow: the user row is created ONLY after the OTP is verified.
+# Until then the signup details live in session["pending_signup"].
 
 from datetime import datetime, timedelta
 from functools import wraps
@@ -81,6 +86,15 @@ def _demo_users():
     )
 
 
+def _valid_phone(phone: str) -> bool:
+    # isascii() stops non-English digits like "١٢٣" from passing isdigit()
+    return phone.isascii() and phone.isdigit() and len(phone) == 10
+
+
+def _valid_pin(pin: str) -> bool:
+    return pin.isascii() and pin.isdigit() and len(pin) == 4
+
+
 @auth_bp.route("/signup", methods=["GET", "POST"])
 def signup():
     if current_user() is not None:
@@ -96,11 +110,11 @@ def signup():
             flash("Please enter your full name.", "error")
             return render_template("signup.html", name=name, phone=phone)
 
-        if not (phone.isdigit() and len(phone) == 10):
+        if not _valid_phone(phone):
             flash("Phone number must be exactly 10 digits.", "error")
             return render_template("signup.html", name=name, phone=phone)
 
-        if not (pin.isdigit() and len(pin) == 4):
+        if not _valid_pin(pin):
             flash("PIN must be exactly 4 digits.", "error")
             return render_template("signup.html", name=name, phone=phone)
 
@@ -113,18 +127,13 @@ def signup():
             flash("This phone number is already registered. Please log in.", "error")
             return render_template("signup.html", name=name, phone=phone)
 
-        pin_hash = generate_password_hash(pin)
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        user_id = db.execute(
-            """
-            INSERT INTO users (name, phone, pin_hash, created_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            (name, phone, pin_hash, now_str),
-        )
-
+        # FIX: do NOT create the user yet. Keep the details until the OTP is verified.
         session.clear()
-        session["pending_otp_user_id"] = user_id
+        session["pending_signup"] = {
+            "name": name,
+            "phone": phone,
+            "pin_hash": generate_password_hash(pin),
+        }
         session["demo_otp"] = str(secrets.randbelow(900000) + 100000)
         return redirect(url_for("auth.otp"))
 
@@ -133,36 +142,47 @@ def signup():
 
 @auth_bp.route("/otp", methods=["GET"])
 def otp():
-    if not session.get("pending_otp_user_id"):
+    if not session.get("pending_signup") or not session.get("demo_otp"):
         if current_user() is not None:
             return redirect(url_for("home.home"))
-        return redirect(url_for("auth.login"))
+        flash("Please sign up first.", "warning")
+        return redirect(url_for("auth.signup"))
 
-    demo_otp = session.get("demo_otp", "482910")
-    return render_template("otp.html", demo_otp=demo_otp)
+    return render_template("otp.html", demo_otp=session["demo_otp"])
 
 
 @auth_bp.route("/otp/verify", methods=["POST"])
 def otp_verify():
-    pending_user_id = session.get("pending_otp_user_id")
-    if not pending_user_id:
-        flash("Please sign up or log in first.", "warning")
-        return redirect(url_for("auth.login"))
-
-    code = request.form.get("otp", "").strip()
-    if not (code.isdigit() and len(code) == 6):
-        flash("Please enter any 6-digit code to verify.", "error")
-        return redirect(url_for("auth.otp"))
-
-    user = db.query("SELECT id, name FROM users WHERE id = ?", (pending_user_id,), one=True)
-    if user is None:
-        session.clear()
-        flash("Account not found. Please sign up again.", "error")
+    pending = session.get("pending_signup")
+    expected = session.get("demo_otp", "")
+    if not pending or not expected:
+        flash("Please sign up first.", "warning")
         return redirect(url_for("auth.signup"))
 
+    # FIX: actually compare the code with the one we generated.
+    code = request.form.get("otp", "").strip()
+    if not secrets.compare_digest(code, expected):
+        flash("Incorrect code. Please enter the 6-digit code shown.", "error")
+        return redirect(url_for("auth.otp"))
+
+    # Someone may have registered this number while the OTP page was open.
+    if db.query("SELECT id FROM users WHERE phone = ?", (pending["phone"],), one=True):
+        session.clear()
+        flash("This phone number is already registered. Please log in.", "error")
+        return redirect(url_for("auth.login"))
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    user_id = db.execute(
+        """
+        INSERT INTO users (name, phone, pin_hash, created_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (pending["name"], pending["phone"], pending["pin_hash"], now_str),
+    )
+
     session.clear()
-    session["user_id"] = user["id"]
-    flash(f"Welcome to Finnovators, {user['name']}!", "success")
+    session["user_id"] = user_id
+    flash(f"Welcome to Finnovators, {pending['name']}!", "success")
     return redirect(url_for("home.home"))
 
 
@@ -174,34 +194,35 @@ def login():
     demo_mode = bool(current_app.config.get("DEMO_MODE", False))
     demo_users = _demo_users()
 
+    def _page(phone_value: str):
+        return render_template(
+            "login.html",
+            demo_mode=demo_mode,
+            demo_users=demo_users,
+            phone=phone_value,
+        )
+
     if request.method == "POST":
         phone = request.form.get("phone", "").strip()
         pin = request.form.get("pin", "").strip()
 
-        if not (phone.isdigit() and len(phone) == 10):
+        if not _valid_phone(phone):
             flash("Enter a valid 10-digit phone number.", "error")
-            return render_template(
-                "login.html",
-                demo_mode=demo_mode,
-                demo_users=demo_users,
-                phone=phone,
-            )
+            return _page(phone)
 
         user = db.query("SELECT * FROM users WHERE phone = ?", (phone,), one=True)
         if user is None:
             flash("Invalid phone number or PIN.", "error")
-            return render_template(
-                "login.html",
-                demo_mode=demo_mode,
-                demo_users=demo_users,
-                phone=phone,
-            )
+            return _page(phone)
 
         now = datetime.now()
         lock_expired = False
         if user["locked_until"]:
-            locked_dt = datetime.strptime(user["locked_until"], "%Y-%m-%d %H:%M:%S")
-            if now < locked_dt:
+            try:
+                locked_dt = datetime.strptime(user["locked_until"], "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                locked_dt = None  # bad value in DB: treat as not locked
+            if locked_dt is not None and now < locked_dt:
                 remaining_sec = int((locked_dt - now).total_seconds()) + 1
                 mins, secs = divmod(remaining_sec, 60)
                 if mins > 0:
@@ -212,12 +233,7 @@ def login():
                     f"Account locked after 5 wrong PINs. Try again in {wait_str}.",
                     "error",
                 )
-                return render_template(
-                    "login.html",
-                    demo_mode=demo_mode,
-                    demo_users=demo_users,
-                    phone=phone,
-                )
+                return _page(phone)
             lock_expired = True
 
         if check_password_hash(user["pin_hash"], pin):
@@ -253,19 +269,9 @@ def login():
                 "error",
             )
 
-        return render_template(
-            "login.html",
-            demo_mode=demo_mode,
-            demo_users=demo_users,
-            phone=phone,
-        )
+        return _page(phone)
 
-    return render_template(
-        "login.html",
-        demo_mode=demo_mode,
-        demo_users=demo_users,
-        phone="",
-    )
+    return _page("")
 
 
 @auth_bp.route("/logout", methods=["GET"])

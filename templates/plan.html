@@ -1,1 +1,114 @@
-<!-- Package D | Best day to repay + instalment proposal form. -->
+<!-- Package D | F11 Best day to repay + instalment proposals. -->
+{% extends "base.html" %}
+{% block title %}Repayment Plan{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Repayment Plan</h1>
+    <p class="page-subtitle mb-0">Best day to repay and instalment proposals <span class="estimate-tag">estimate</span></p>
+  </div>
+</div>
+
+<div class="notice-banner mb-3">
+  <div class="fw-bold mb-1">{{ suggestion['headline'] }}</div>
+  <div class="small">{{ suggestion['detail'] }}</div>
+</div>
+
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Propose an instalment plan</h2>
+  </div>
+  {% if proposable_loans %}
+    <form method="post" action="{{ url_for('extras.instalment_propose') }}">
+      <div class="mb-2">
+        <label class="form-label" for="loan_id">Loan to split</label>
+        <select class="form-select" id="loan_id" name="loan_id" required>
+          {% for loan in proposable_loans %}
+            <option value="{{ loan['id'] }}">
+              To {{ loan['lender_name'] }} — ₹{{ "%.2f"|format(loan['left']) }} left (due {{ loan['due_date'] }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="amount_now">Pay now (₹)</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0.01"
+          class="form-control"
+          id="amount_now"
+          name="amount_now"
+          placeholder="Must be below outstanding balance"
+          required
+        >
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="rest_due_date">Pay the rest by</label>
+        <input
+          type="date"
+          class="form-control"
+          id="rest_due_date"
+          name="rest_due_date"
+          min="{{ today_str }}"
+          value="{{ today_str }}"
+          required
+        >
+      </div>
+      <button type="submit" class="btn btn-teal w-100">Send instalment proposal</button>
+    </form>
+  {% else %}
+    <p class="text-muted small mb-0">You have no unpaid borrowed loans to split right now.</p>
+  {% endif %}
+</div>
+
+{% if incoming_plans %}
+<div class="section-head">
+  <h2 class="section-title">Proposals from borrowers</h2>
+</div>
+{% for p in incoming_plans %}
+<div class="fin-card">
+  <div class="d-flex justify-content-between align-items-start mb-1">
+    <div>
+      <div class="fw-bold">{{ p['borrower_name'] }} proposes instalment</div>
+      <div class="small text-muted">
+        Pay ₹{{ "%.2f"|format(p['amount_now']) }} now, rest by <strong>{{ p['rest_due_date'] }}</strong>
+        (currently due {{ p['current_due_date'] }})
+      </div>
+    </div>
+    <span class="status-badge status-{{ p['status'] }}">{{ p['status'] }}</span>
+  </div>
+  {% if p['status'] == 'pending' %}
+    <div class="d-flex gap-2 mt-2">
+      <form method="post" action="{{ url_for('extras.instalment_accept', plan_id=p['id']) }}" class="flex-fill">
+        <button type="submit" class="btn btn-teal btn-sm w-100">Accept &amp; move due date</button>
+      </form>
+      <form method="post" action="{{ url_for('extras.instalment_decline', plan_id=p['id']) }}" class="flex-fill">
+        <button type="submit" class="btn btn-outline-muted btn-sm w-100">Decline</button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if outgoing_plans %}
+<div class="section-head">
+  <h2 class="section-title">Your sent proposals</h2>
+</div>
+{% for p in outgoing_plans %}
+<div class="fin-card">
+  <div class="d-flex justify-content-between align-items-start">
+    <div>
+      <div class="fw-bold">To {{ p['lender_name'] }}</div>
+      <div class="small text-muted">
+        Pay ₹{{ "%.2f"|format(p['amount_now']) }} now, rest by {{ p['rest_due_date'] }}
+      </div>
+    </div>
+    <span class="status-badge status-{{ p['status'] }}">{{ p['status'] }}</span>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

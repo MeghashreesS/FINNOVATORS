@@ -8,10 +8,12 @@
 # The whole project must start with:  python app.py
 
 from flask import Flask, render_template_string, session, url_for
-from auth import auth_bp
+from auth import auth_bp, current_user_id
 import db
+from extras import extras_bp
+from family import family_bp
 from friends import friends_bp
-from home import home_bp
+from home import home_bp, pending_items
 from loans import loans_bp
 from money import money_bp
 
@@ -27,6 +29,15 @@ def create_app() -> Flask:
     app.register_blueprint(loans_bp)
     app.register_blueprint(money_bp)
     app.register_blueprint(home_bp)
+    app.register_blueprint(extras_bp)
+    app.register_blueprint(family_bp)
+
+    @app.context_processor
+    def inject_pending_items():
+        uid = current_user_id()
+        if uid is None:
+            return {"pending_items": None}
+        return {"pending_items": pending_items(uid)}
 
     @app.errorhandler(403)
     def forbidden(err):

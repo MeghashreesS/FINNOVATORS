@@ -24,6 +24,8 @@
       {% if session.get('user_id') %}
       <div class="top-actions">
         <a class="top-chip" href="{{ url_for('friends.friends_list') }}">Friends</a>
+        <a class="top-chip" href="{{ url_for('family.family') }}">Family</a>
+        <a class="top-chip" href="{{ url_for('extras.banks') }}">Banks</a>
         <a class="top-chip" href="{{ url_for('home.history') }}">History</a>
         <a class="top-logout" href="{{ url_for('auth.logout') }}">Logout</a>
       </div>
@@ -54,27 +56,33 @@
 
     {% if session.get('user_id') %}
     {% set ep = request.endpoint or '' %}
+    {% set loans_badge = (pending_items['borrow_requests_to_me'] + pending_items['repayments_to_confirm'] + pending_items['overdue_loans']) if pending_items else 0 %}
     <nav class="bottom-tab-bar" aria-label="Primary navigation">
       <a class="tab-item {% if ep == 'home.home' %}active{% endif %}" data-tab="home" href="{{ url_for('home.home') }}">
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1V9.5Z"/></svg>
         <span>Home</span>
       </a>
       <a class="tab-item {% if ep.startswith('loans.') %}active{% endif %}" data-tab="loans" href="{{ url_for('loans.loans_list') }}">
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          {% if loans_badge > 0 %}
+            <span class="tab-badge" aria-label="{{ loans_badge }} waiting">{{ loans_badge }}</span>
+          {% endif %}
+        </span>
         <span>Loans</span>
       </a>
-      <span class="tab-item tab-disabled" data-tab="calendar" title="Calendar (coming in P1)">
+      <a class="tab-item {% if ep == 'extras.calendar_view' %}active{% endif %}" data-tab="calendar" href="{{ url_for('extras.calendar_view') }}">
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         <span>Calendar</span>
-      </span>
+      </a>
       <a class="tab-item {% if ep.startswith('money.') %}active{% endif %}" data-tab="spend" href="{{ url_for('money.spend') }}">
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M16 12h6v4h-6a2 2 0 0 1 0-4Z"/></svg>
         <span>Spend</span>
       </a>
-      <span class="tab-item tab-disabled" data-tab="plan" title="Plan (coming in P1)">
+      <a class="tab-item {% if ep.startswith('extras.plan') or ep.startswith('extras.instalment') %}active{% endif %}" data-tab="plan" href="{{ url_for('extras.plan') }}">
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>Plan</span>
-      </span>
+      </a>
     </nav>
     {% endif %}
   </div>

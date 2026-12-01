@@ -159,12 +159,25 @@ def loans_list():
         (uid,),
     )
 
+    declined_requests = db.query(
+        """
+        SELECT r.*, u.name AS lender_name
+        FROM loan_requests r
+        JOIN users u ON u.id = r.lender_id
+        WHERE r.borrower_id = ? AND r.status = 'declined'
+        ORDER BY r.id DESC
+        LIMIT 3
+        """,
+        (uid,),
+    )
+
     summary = finance.summary(uid)
     return render_template(
         "loans.html",
         loans=loans_data,
         incoming_requests=incoming_requests,
         outgoing_requests=outgoing_requests,
+        declined_requests=declined_requests,
         summary=summary,
     )
 
@@ -259,8 +272,10 @@ def borrow():
             """,
             (data["friend_id"], uid, data["amount"], data["due_date"], now_str),
         )
+        lender_row = db.query("SELECT name FROM users WHERE id = ?", (data["friend_id"],), one=True)
+        lender_first = lender_row["name"].split()[0] if lender_row else "Your friend"
         flash(
-            f"Borrow request for ₹{data['amount']:.2f} sent. No balance changes until accepted.",
+            f"Request sent. {lender_first} will see it on their Loans page. No balance changes until accepted.",
             "success",
         )
         return redirect(url_for("loans.loans_list"))

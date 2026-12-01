@@ -1,2 +1,44 @@
-<!-- Package D | Bank cards, official sites only, rel="noopener",
-     the leaving-Finnovators notice, short tips. -->
+<!-- Package D | F9 Bank loan helper. Official bank links only. -->
+{% extends "base.html" %}
+{% block title %}Bank Loan Helper{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <h1 class="page-title">Bank Loan Helper</h1>
+  <p class="page-subtitle mb-0">Official bank portals when friends cannot help.</p>
+</div>
+
+<div class="warning-banner mb-3" role="note">
+  You are leaving Finnovators. We do not share your data with banks and never ask for your bank password. Eligibility and rates are decided by the bank.
+</div>
+
+<div class="fin-card">
+  <h2 class="section-title mb-2">Before you apply — quick tips</h2>
+  <ul class="small text-muted mb-0 ps-3">
+    <li class="mb-1">Students may need a parent or guardian as a co-applicant.</li>
+    <li class="mb-1">Compare the total cost of borrowing (processing fees + interest), not just the advertised rate.</li>
+    <li>Read the full terms and repayment schedule on the bank's official site before applying.</li>
+  </ul>
+</div>
+
+<div class="section-head">
+  <h2 class="section-title">Official bank personal-loan pages</h2>
+</div>
+
+{% for bank in banks %}
+<div class="fin-card d-flex justify-content-between align-items-center gap-2">
+  <div>
+    <div class="fw-bold">{{ bank['name'] }}</div>
+    <div class="small text-muted">{{ bank['note'] }}</div>
+  </div>
+  <a
+    href="{{ bank['url'] }}"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="btn btn-teal btn-sm flex-shrink-0"
+  >
+    Visit site &nearr;
+  </a>
+</div>
+{% endfor %}
+{% endblock %}
