@@ -44,7 +44,7 @@ def _are_friends(user_a: int, user_b: int) -> bool:
 def friends_list():
     uid = current_user_id()
     me = current_user()
-    friends = db.query(
+    friend_rows = db.query(
         """
         SELECT u.id, u.name, u.phone, f.created_at
         FROM friends f
@@ -54,6 +54,42 @@ def friends_list():
         """,
         (uid,),
     )
+    friends = []
+    for row in friend_rows:
+        f = dict(row)
+        lent_row = db.query(
+            """
+            SELECT COALESCE(SUM(MAX(0, amount - amount_repaid)), 0) AS total
+            FROM loans
+            WHERE lender_id = ? AND borrower_id = ? AND status != 'paid'
+            """,
+            (uid, f["id"]),
+            one=True,
+        )
+        owed_row = db.query(
+            """
+            SELECT COALESCE(SUM(MAX(0, amount - amount_repaid)), 0) AS total
+            FROM loans
+            WHERE borrower_id = ? AND lender_id = ? AND status != 'paid'
+            """,
+            (uid, f["id"]),
+            one=True,
+        )
+        net = round(float(lent_row["total"]) - float(owed_row["total"]), 2)
+        f["net"] = net
+        if net > 0:
+            f["position_text"] = f"owes you ₹{net:,.2f}"
+        elif net < 0:
+            f["position_text"] = f"you owe ₹{abs(net):,.2f}"
+        else:
+            f["position_text"] = "all settled"
+        friends.append(f)
+
+    contact_rows = db.query("SELECT phone FROM contacts WHERE user_id = ?", (uid,))
+    reg_phones = {r["phone"] for r in db.query("SELECT phone FROM users")}
+    total_contacts = len(contact_rows)
+    registered_contacts = sum(1 for c in contact_rows if c["phone"] in reg_phones)
+
     transactions = db.query(
         """
         SELECT t.*, sender.name AS from_name, receiver.name AS to_name
@@ -69,6 +105,8 @@ def friends_list():
     return render_template(
         "friends.html",
         friends=friends,
+        total_contacts=total_contacts,
+        registered_contacts=registered_contacts,
         transactions=transactions,
         demo_balance=round(float(me["savings"]) if me else 0.0, 2),
         uid=uid,
@@ -116,8 +154,13 @@ def contacts():
     friend_rows = db.query("SELECT friend_id FROM friends WHERE user_id = ?", (uid,))
     friend_ids = {row["friend_id"] for row in friend_rows}
 
+    saved_contacts = db.query(
+        "SELECT name, phone FROM contacts WHERE user_id = ? ORDER BY name ASC",
+        (uid,),
+    )
+
     contact_items = []
-    for c in seed.DEMO_CONTACTS:
+    for c in saved_contacts:
         phone = c["phone"]
         if phone == my_phone:
             continue
@@ -139,7 +182,16 @@ def contacts():
                 "is_friend": False,
             })
 
-    return render_template("contacts.html", contacts=contact_items)
+    contact_items.sort(key=lambda item: (0 if item["registered"] else 1, item["name"].lower()))
+    total_count = len(contact_items)
+    registered_count = sum(1 for item in contact_items if item["registered"])
+
+    return render_template(
+        "contacts.html",
+        contacts=contact_items,
+        total_count=total_count,
+        registered_count=registered_count,
+    )
 
 
 @friends_bp.route("/contacts/add/<int:user_id>", methods=["POST"])
@@ -161,3 +213,37 @@ def contact_add(user_id: int):
     _add_friendship(uid, target["id"])
     flash(f"Added {target['name']} to your friends!", "success")
     return redirect(url_for("friends.contacts"))
+
+
+
+@friends_bp.route("/scan", methods=["GET"])
+@login_required
+def scan():
+    return render_template("scan.html")
+
+
+@friends_bp.route("/add/<phone>", methods=["GET"])
+def add_by_qr(phone: str):
+    """Part 2: Landing route for Finnovators friend QR."""
+    from flask import session
+    uid = current_user_id()
+    if uid is None:
+        session["next_url"] = request.url
+        flash("Please log in to add this friend.", "info")
+        return redirect(url_for("auth.login"))
+
+    if not (phone.isdigit() and len(phone) == 10):
+        return render_template("add_qr.html", state="invalid", target=None, phone=phone)
+
+    me = current_user()
+    if me and me["phone"] == phone:
+        return render_template("add_qr.html", state="self", target=me, phone=phone)
+
+    target = db.query("SELECT id, name, phone FROM users WHERE phone = ?", (phone,), one=True)
+    if target is None:
+        return render_template("add_qr.html", state="unregistered", target=None, phone=phone)
+
+    if _are_friends(uid, target["id"]):
+        return render_template("add_qr.html", state="already_friends", target=target, phone=phone)
+
+    return render_template("add_qr.html", state="confirm", target=target, phone=phone)

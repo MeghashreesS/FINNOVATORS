@@ -1,0 +1,200 @@
+<!-- Part 5 | Split a bill form with live equal preview and custom allocation counter. -->
+{% extends "base.html" %}
+{% block title %}Split a Bill{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Split a Bill</h1>
+    <p class="page-subtitle mb-0">You are included as the payer; each friend gets a real loan.</p>
+  </div>
+  <a href="{{ url_for('splits.splits_list') }}" class="btn btn-outline-muted btn-sm">Back</a>
+</div>
+
+{% if not friends %}
+  <div class="fin-card">
+    <p class="text-muted small mb-0">
+      Add at least one friend before splitting a bill.
+      <a href="{{ url_for('friends.friends_list') }}">Add friend</a>
+    </p>
+  </div>
+{% else %}
+  <form method="post" action="{{ url_for('splits.split_new') }}" class="fin-card" id="splitForm">
+    <div class="mb-3">
+      <label class="form-label" for="description">Description</label>
+      <input
+        type="text"
+        class="form-control"
+        id="description"
+        name="description"
+        placeholder="Dinner at Truffles"
+        value="{{ form_data.get('description', '') }}"
+        required
+      >
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label" for="total_amount">Total amount (₹)</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0.01"
+          max="50000"
+          class="form-control tabular-nums"
+          id="total_amount"
+          name="total_amount"
+          placeholder="1200"
+          value="{{ form_data.get('total_amount', '') }}"
+          required
+        >
+      </div>
+      <div class="col-6">
+        <label class="form-label" for="due_date">Due date</label>
+        <input
+          type="date"
+          class="form-control"
+          id="due_date"
+          name="due_date"
+          min="{{ default_due }}"
+          value="{{ form_data.get('due_date', default_due) }}"
+          required
+        >
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label">Split mode</label>
+      {% set mode = form_data.get('split_type', 'equal') %}
+      <div class="d-flex gap-3">
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="split_type" id="modeEqual" value="equal" {% if mode == 'equal' %}checked{% endif %}>
+          <label class="form-check-label small fw-semibold" for="modeEqual">Equal (remainder on you)</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="split_type" id="modeCustom" value="custom" {% if mode == 'custom' %}checked{% endif %}>
+          <label class="form-check-label small fw-semibold" for="modeCustom">Custom amounts</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label class="form-label mb-0">Who shared this?</label>
+        <span id="customAllocCounter" class="small fw-semibold tabular-nums d-none"></span>
+      </div>
+
+      <div class="list-row">
+        <div class="d-flex align-items-center gap-2">
+          <span class="avatar-circle avatar-{{ me['id'] % 4 }}">{{ me['name'][:2]|upper }}</span>
+          <div class="small fw-bold">{{ me['name'] }} (You — paid)</div>
+        </div>
+        <span id="equalPreviewPayer" class="small fw-semibold tabular-nums text-teal"></span>
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          name="custom_payer"
+          class="form-control form-control-sm custom-share-input tabular-nums w-auto {{ 'd-none' if mode != 'custom' }}"
+          placeholder="Your ₹"
+          value="{{ form_data.get('custom_payer', '') }}"
+        >
+      </div>
+
+      {% for f in friends %}
+        <div class="list-row">
+          <div class="form-check d-flex align-items-center gap-2 m-0">
+            <input
+              class="form-check-input js-friend-check"
+              type="checkbox"
+              name="friend_ids"
+              value="{{ f['id'] }}"
+              id="friend_{{ f['id'] }}"
+              {% if (f['id']|string) in selected_ids %}checked{% endif %}
+            >
+            <span class="avatar-circle avatar-{{ f['id'] % 4 }}">{{ f['name'][:2]|upper }}</span>
+            <label class="form-check-label small fw-semibold" for="friend_{{ f['id'] }}">
+              {{ f['name'] }}
+            </label>
+          </div>
+          <span class="small fw-semibold tabular-nums text-muted js-equal-preview" data-fid="{{ f['id'] }}"></span>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            name="custom_{{ f['id'] }}"
+            data-fid="{{ f['id'] }}"
+            class="form-control form-control-sm custom-share-input tabular-nums"
+            style="max-width: 120px; {% if mode != 'custom' %}display: none;{% endif %}"
+            placeholder="₹ share"
+            value="{{ form_data.get('custom_' ~ f['id'], '') }}"
+          >
+        </div>
+      {% endfor %}
+    </div>
+
+    <button type="submit" class="btn btn-teal w-100">Create split &amp; loans</button>
+  </form>
+
+  <script>
+    (function () {
+      var totalEl = document.getElementById("total_amount");
+      var equalRadio = document.getElementById("modeEqual");
+      var customRadio = document.getElementById("modeCustom");
+      var customInputs = document.querySelectorAll(".custom-share-input");
+      var friendChecks = document.querySelectorAll(".js-friend-check");
+      var payerPreview = document.getElementById("equalPreviewPayer");
+      var friendPreviews = document.querySelectorAll(".js-equal-preview");
+      var counterEl = document.getElementById("customAllocCounter");
+
+      function updateUI() {
+        var isCustom = customRadio && customRadio.checked;
+        var total = parseFloat(totalEl.value || "0") || 0;
+        var totalPaise = Math.round(total * 100);
+
+        customInputs.forEach(function (el) { el.style.display = isCustom ? "" : "none"; });
+        if (payerPreview) payerPreview.style.display = isCustom ? "none" : "";
+        friendPreviews.forEach(function (el) { el.style.display = isCustom ? "none" : ""; });
+        if (counterEl) counterEl.style.display = isCustom ? "" : "none";
+
+        var checkedIds = [];
+        friendChecks.forEach(function (cb) { if (cb.checked) checkedIds.push(cb.value); });
+
+        if (!isCustom) {
+          var n = checkedIds.length + 1;
+          var base = totalPaise > 0 ? Math.floor(totalPaise / n) : 0;
+          var rem = totalPaise > 0 ? (totalPaise % n) : 0;
+          if (payerPreview) payerPreview.textContent = totalPaise > 0 ? "₹" + ((base + rem) / 100).toFixed(2) : "";
+          friendPreviews.forEach(function (el) {
+            var fid = el.getAttribute("data-fid");
+            el.textContent = (totalPaise > 0 && checkedIds.indexOf(fid) !== -1) ? "₹" + (base / 100).toFixed(2) : "";
+          });
+        } else if (counterEl) {
+          var sumPaise = 0;
+          customInputs.forEach(function (inp) {
+            var fid = inp.getAttribute("data-fid");
+            if (!fid || checkedIds.indexOf(fid) !== -1) {
+              sumPaise += Math.round((parseFloat(inp.value || "0") || 0) * 100);
+            }
+          });
+          var diff = (totalPaise - sumPaise) / 100;
+          if (Math.abs(totalPaise - sumPaise) === 0 && totalPaise > 0) {
+            counterEl.textContent = "₹0.00 left to allocate";
+            counterEl.className = "small fw-semibold tabular-nums text-teal";
+          } else {
+            counterEl.textContent = "₹" + diff.toFixed(2) + " left to allocate";
+            counterEl.className = "small fw-semibold tabular-nums text-amber";
+          }
+        }
+      }
+
+      if (totalEl) totalEl.addEventListener("input", updateUI);
+      if (equalRadio) equalRadio.addEventListener("change", updateUI);
+      if (customRadio) customRadio.addEventListener("change", updateUI);
+      friendChecks.forEach(function (cb) { cb.addEventListener("change", updateUI); });
+      customInputs.forEach(function (inp) { inp.addEventListener("input", updateUI); });
+      updateUI();
+    })();
+  </script>
+{% endif %}
+{% endblock %}

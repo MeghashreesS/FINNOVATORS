@@ -82,7 +82,7 @@ CREATE TABLE family_links (
 CREATE TABLE transactions (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   from_user_id INTEGER NOT NULL REFERENCES users(id),
-  to_user_id   INTEGER NOT NULL REFERENCES users(id),
+  to_user_id   INTEGER REFERENCES users(id),
   amount       REAL    NOT NULL,
   created_at   TEXT    NOT NULL
 );
@@ -90,3 +90,71 @@ CREATE TABLE transactions (
 CREATE INDEX idx_loans_lender_id ON loans(lender_id);
 CREATE INDEX idx_loans_borrower_id ON loans(borrower_id);
 CREATE INDEX idx_expenses_user_id ON expenses(user_id);
+
+
+CREATE TABLE splits (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  payer_id     INTEGER NOT NULL REFERENCES users(id),
+  description  TEXT    NOT NULL,
+  total_amount REAL    NOT NULL,
+  split_type   TEXT    NOT NULL DEFAULT 'equal',
+  due_date     TEXT    NOT NULL,
+  created_at   TEXT    NOT NULL
+);
+
+CREATE TABLE split_shares (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  split_id INTEGER NOT NULL REFERENCES splits(id),
+  user_id  INTEGER NOT NULL REFERENCES users(id),
+  amount   REAL    NOT NULL,
+  loan_id  INTEGER REFERENCES loans(id)
+);
+
+CREATE TABLE allowances (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  giver_id     INTEGER NOT NULL REFERENCES users(id),
+  receiver_id  INTEGER NOT NULL REFERENCES users(id),
+  amount       REAL    NOT NULL,
+  day_of_month INTEGER NOT NULL,
+  label        TEXT    NOT NULL,
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT    NOT NULL
+);
+
+CREATE TABLE loan_notes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  loan_id    INTEGER NOT NULL REFERENCES loans(id),
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  body       TEXT    NOT NULL,
+  created_at TEXT    NOT NULL
+);
+
+
+ALTER TABLE transactions ADD COLUMN external_name  TEXT;
+ALTER TABLE transactions ADD COLUMN external_phone TEXT;
+ALTER TABLE transactions ADD COLUMN note           TEXT;
+ALTER TABLE transactions ADD COLUMN direction      TEXT NOT NULL DEFAULT 'out';
+ALTER TABLE transactions ADD COLUMN count_in_cash  INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE IF NOT EXISTS allowance_reminders (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  giver_id     INTEGER NOT NULL REFERENCES users(id),
+  person_name  TEXT    NOT NULL,
+  person_phone TEXT    NOT NULL,
+  amount       REAL    NOT NULL,
+  day_of_month INTEGER NOT NULL,
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT    NOT NULL
+);
+
+ALTER TABLE users ADD COLUMN balance REAL NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name    TEXT    NOT NULL,
+  phone   TEXT    NOT NULL
+);
+
+ALTER TABLE repayments ADD COLUMN note         TEXT;
+ALTER TABLE repayments ADD COLUMN receipt_file TEXT;

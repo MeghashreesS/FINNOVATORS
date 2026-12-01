@@ -1,97 +1,110 @@
-<!-- Package B | Friend list + add-by-phone form. -->
 {% extends "base.html" %}
 {% block title %}Friends{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3">
   <div>
-    <h1 class="page-title">Friends</h1>
-    <p class="page-subtitle mb-0">Lending and borrowing are only enabled with friends.</p>
+    <h1 class="page-title">Friends ({{ friends|length }})</h1>
+    <p class="page-subtitle mb-0">{{ total_contacts }} contacts · {{ registered_contacts }} on Finnovators</p>
   </div>
-  <a href="{{ url_for('friends.contacts') }}" class="btn btn-soft btn-sm">Contacts</a>
+</div>
+
+<div class="d-flex gap-2 mb-3">
+  <a href="{{ url_for('friends.contacts') }}" class="btn btn-teal flex-fill">Browse contacts</a>
+  <button type="button" class="btn btn-outline-teal flex-fill" data-bs-toggle="modal" data-bs-target="#addByPhoneModal">
+    Add by phone
+  </button>
+  <a href="{{ url_for('friends.scan') }}" class="btn btn-outline-teal flex-fill">Scan a QR</a>
 </div>
 
 <div class="fin-card">
-  <h2 class="section-title mb-2">Add a friend by phone</h2>
-  <form method="post" action="{{ url_for('friends.friend_add') }}" class="d-flex gap-2">
-    <input
-      type="tel"
-      class="form-control"
-      name="phone"
-      placeholder="10-digit phone number"
-      maxlength="10"
-      inputmode="numeric"
-      required
-    >
-    <button type="submit" class="btn btn-teal flex-shrink-0">Add</button>
-  </form>
-</div>
-
-<div class="fin-card">
-  <div class="section-head">
-    <h2 class="section-title">Your friends ({{ friends|length }})</h2>
-    <span class="demo-badge">DEMO — no real money moves</span>
-  </div>
-  <div class="small text-muted mb-2">
-    Demo balance (savings): <strong>₹{{ "%.2f"|format(demo_balance) }}</strong>
-  </div>
   {% if friends %}
     {% for f in friends %}
-      <div class="py-2 border-bottom">
-        <div class="d-flex justify-content-between align-items-center gap-2">
-          <div>
-            <div class="fw-bold">{{ f['name'] }}</div>
-            <div class="text-muted small">{{ f['phone'] }}</div>
-          </div>
-          <div class="d-flex gap-2">
-            <a href="{{ url_for('loans.lend') }}" class="btn btn-soft btn-sm">Lend</a>
-            <a href="{{ url_for('loans.borrow') }}" class="btn btn-outline-muted btn-sm">Borrow</a>
-          </div>
+      <a href="{{ url_for('loans.loans_list', friend_id=f['id']) }}" class="person-row text-decoration-none text-reset">
+        <div class="avatar av-{{ f['id'] % 6 }}">{{ f['name'][:1]|upper }}</div>
+        <div class="person-main">
+          <div class="person-name">{{ f['name'] }}</div>
+          <div class="person-sub">{{ f['phone'] }}</div>
         </div>
-        <form method="post" action="{{ url_for('extras.pay') }}" class="d-flex gap-2 mt-2 align-items-center">
-          <input type="hidden" name="to_user_id" value="{{ f['id'] }}">
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            max="50000"
-            name="amount"
-            class="form-control form-control-sm"
-            placeholder="Pay ₹ (DEMO — no real money moves)"
-            required
-          >
-          <button type="submit" class="btn btn-amber btn-sm flex-shrink-0">Pay</button>
-        </form>
-      </div>
+        <div class="person-amt">
+          <div class="a {{ 'v-in' if f['net'] > 0 else ('v-out' if f['net'] < 0 else '') }}">
+            {{ f['position_text'] }}
+          </div>
+          <div class="s">View loans →</div>
+        </div>
+      </a>
     {% endfor %}
   {% else %}
-    <p class="text-muted small mb-0">No friends added yet. Add someone by phone or check <a href="{{ url_for('friends.contacts') }}">Contacts</a>.</p>
+    <div class="empty">
+      <p>No friends yet. <a href="{{ url_for('friends.contacts') }}">Browse contacts</a></p>
+    </div>
   {% endif %}
 </div>
 
-{% if transactions %}
-<div class="fin-card">
-  <div class="section-head">
-    <h2 class="section-title">Simulated payments</h2>
-    <span class="demo-badge">DEMO — no real money moves</span>
-  </div>
-  {% for tx in transactions %}
-    <div class="list-row">
-      <div>
-        <div class="fw-bold small">
-          {% if tx['from_user_id'] == uid %}
-            Paid {{ tx['to_name'] }}
-          {% else %}
-            Received from {{ tx['from_name'] }}
-          {% endif %}
-        </div>
-        <div class="text-muted" style="font-size: 0.75rem;">{{ tx['created_at'] }}</div>
+<div class="modal fade" id="addByPhoneModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content fin-card">
+      <div class="modal-header border-0 pb-1">
+        <h5 class="modal-title fw-bold fs-6">Add a friend by phone</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="fw-bold">
-        {% if tx['from_user_id'] == uid %}-{% else %}+{% endif %}₹{{ "%.2f"|format(tx['amount']) }}
+      <form method="post" action="{{ url_for('friends.friend_add') }}">
+        <div class="modal-body pt-1">
+          <label class="form-label" for="friendPhoneInput">10-digit phone number</label>
+          <input
+            type="tel"
+            id="friendPhoneInput"
+            class="form-control"
+            name="phone"
+            placeholder="10-digit phone number"
+            maxlength="10"
+            inputmode="numeric"
+            required
+          >
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-teal btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-teal btn-sm">Add friend</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+
+<div class="modal fade" id="scanQrModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content fin-card">
+      <div class="modal-header border-0 pb-1">
+        <h5 class="modal-title fw-bold fs-6">Scan or paste Finnovators QR</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body pt-1">
+        <p class="small text-muted mb-2">Paste a friend's Finnovators QR link (e.g. /add/9876543210):</p>
+        <div class="d-flex gap-2">
+          <input type="text" id="qrPasteInput" class="form-control" placeholder="Paste /add/... link or 10-digit phone">
+          <button type="button" class="btn btn-teal flex-shrink-0" id="qrGoBtn">Open</button>
+        </div>
       </div>
     </div>
-  {% endfor %}
+  </div>
 </div>
-{% endif %}
-{% endblock %}
+
+<script>
+  (function () {
+    var goBtn = document.getElementById("qrGoBtn");
+    var pasteEl = document.getElementById("qrPasteInput");
+    if (goBtn && pasteEl) {
+      goBtn.addEventListener("click", function () {
+        var val = (pasteEl.value || "").trim();
+        if (!val) return;
+        if (/^\d{10}$/.test(val)) {
+          window.location.href = "/add/" + val;
+        } else {
+          window.location.href = val;
+        }
+      });
+    }
+  })();
+</script>

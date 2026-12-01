@@ -17,7 +17,7 @@
   </div>
   <div class="metric-card">
     <div class="metric-label">Safe cash left <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
+    <div class="metric-value v-in">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
     <div class="metric-note">Income − spent − reserve</div>
   </div>
 </div>
@@ -151,7 +151,7 @@
               <span class="status-badge status-pending ms-1">past month</span>
             {% endif %}
           </div>
-          <div class="text-muted" style="font-size: 0.76rem;">{{ exp['date'] }}</div>
+          <div class="small text-muted">{{ exp['date'] }}</div>
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="fw-bold">₹{{ "%.2f"|format(exp['amount']) }}</span>

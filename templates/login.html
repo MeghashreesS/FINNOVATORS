@@ -1,67 +1,69 @@
-<!-- Package A | Phone + PIN. Demo quick-login buttons when DEMO_MODE. -->
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
 
 {% block content %}
-<div class="mt-2 mb-3">
-  <h1 class="page-title">Welcome back</h1>
-  <p class="page-subtitle">Track friend loans and see estimated safe cash left.</p>
+<div class="text-center my-3">
+  <span class="brand-mark avatar-lg mx-auto mb-2">₹</span>
+  <h1 class="page-title">Welcome to Finnovators</h1>
+  <p class="page-subtitle mb-0">Track friend loans, split bills, and see what is safe to spend.</p>
 </div>
 
-<div class="fin-card">
+<div class="fin-card card-strip">
   <form method="post" action="{{ url_for('auth.login') }}">
     <div class="mb-3">
-      <label class="form-label" for="phone">10-digit phone number</label>
+      <label class="form-label" for="phone">Phone number</label>
       <input
         type="tel"
         class="form-control"
         id="phone"
         name="phone"
-        value="{{ phone or '' }}"
-        placeholder="e.g. 9876543210"
+        value="{{ phone }}"
+        placeholder="10-digit phone number"
         maxlength="10"
         inputmode="numeric"
         required
       >
     </div>
+
     <div class="mb-3">
-      <label class="form-label" for="pin">4-digit PIN</label>
+      <label class="form-label" for="pin">4-digit Finnovators PIN</label>
       <input
         type="password"
-        class="form-control"
+        class="form-control pin-input"
         id="pin"
         name="pin"
         placeholder="••••"
         maxlength="4"
         inputmode="numeric"
+        pattern="[0-9]{4}"
         required
       >
     </div>
+
     <button type="submit" class="btn btn-teal w-100">Log in</button>
   </form>
+
   <div class="text-center mt-3">
-    <span class="text-muted small">New here?</span>
-    <a class="fw-bold text-decoration-none small" style="color: var(--teal-700);" href="{{ url_for('auth.signup') }}">Create an account</a>
+    <span class="small text-muted">New here?</span>
+    <a class="fw-bold text-decoration-none small v-in" href="{{ url_for('auth.signup') }}">Create an account</a>
   </div>
 </div>
 
 {% if demo_mode and demo_users %}
-<div class="fin-card">
-  <div class="section-head">
-    <h2 class="section-title">Demo quick login</h2>
-    <span class="estimate-tag">PIN: 1234</span>
+<div class="fin-card card-teal">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="section-title mb-0">Quick demo login</h2>
+    <span class="demo-tag">PIN 1234</span>
   </div>
-  <p class="small text-muted mb-3">Jump into a pre-seeded account to test lending, repayments, and estimates.</p>
-  <div class="row g-2">
+  <p class="small text-muted mb-3">Tap any demo account to jump straight in:</p>
+  <div class="d-flex justify-content-between gap-2 flex-wrap">
     {% for u in demo_users %}
-    <div class="col-6">
-      <form method="post" action="{{ url_for('auth.demo_login', user_id=u['id']) }}">
-        <button type="submit" class="btn btn-soft w-100 text-start">
-          <div class="fw-bold small">{{ u['name'] }}</div>
-          <div class="text-muted" style="font-size: 0.72rem;">{{ u['phone'] }}</div>
+      <form method="post" action="{{ url_for('auth.demo_login', user_id=u['id']) }}" class="text-center flex-fill">
+        <button type="submit" class="btn btn-link text-decoration-none p-0 text-reset d-flex flex-column align-items-center w-100">
+          <span class="avatar av-{{ u['id'] % 6 }} mb-1">{{ u['name'][:1]|upper }}</span>
+          <span class="small fw-semibold">{{ u['name'].split()[0] }}</span>
         </button>
       </form>
-    </div>
     {% endfor %}
   </div>
 </div>

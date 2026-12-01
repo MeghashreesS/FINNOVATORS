@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Scan QR{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Scan a QR</h1>
+    <p class="page-subtitle mb-0">Add a friend by camera, photo upload, or phone number.</p>
+  </div>
+  <a href="{{ url_for('friends.friends_list') }}" class="btn btn-outline-teal btn-sm">Friends</a>
+</div>
+
+<div class="fin-card">
+  <ul class="nav nav-tabs mb-3" id="scanTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tab-camera-btn" data-bs-toggle="tab" data-bs-target="#tab-camera" type="button" role="tab">Camera</button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-upload-btn" data-bs-toggle="tab" data-bs-target="#tab-upload" type="button" role="tab">Upload a photo</button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-camera" role="tabpanel">
+      <div id="cameraError" class="alert alert-warning d-none mb-2">
+        Your browser blocked camera access. This usually happens when the app is not on localhost or HTTPS. Use <em>Upload a photo</em> instead, or add them by phone number from the Friends page.
+      </div>
+      <div id="qrError" class="alert alert-danger d-none mb-2"></div>
+      <div id="reader" class="w-100"></div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-upload" role="tabpanel">
+      <p class="small text-muted mb-2">Choose a photo or screenshot of a friend's Finnovators QR. Decoded in your browser.</p>
+      <div id="uploadError" class="alert alert-danger d-none mb-2"></div>
+      <input type="file" accept="image/*" id="qr-file" class="form-control">
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  (function () {
+    var html5QrCode = null;
+    var cameraRunning = false;
+    var readerEl = document.getElementById("reader");
+    var camErrEl = document.getElementById("cameraError");
+    var qrErrEl = document.getElementById("qrError");
+    var uploadErrEl = document.getElementById("uploadError");
+    var uploadTabBtn = document.getElementById("tab-upload-btn");
+    var cameraTabBtn = document.getElementById("tab-camera-btn");
+
+    function isValidFinnovatorsUrl(decodedText) {
+      return typeof decodedText === "string" && decodedText.indexOf(window.location.origin + "/add/") === 0;
+    }
+
+    function handleDecoded(decodedText, errTarget) {
+      if (isValidFinnovatorsUrl(decodedText)) {
+        stopCamera();
+        window.location = decodedText;
+      } else if (errTarget) {
+        errTarget.textContent = "That QR is not a Finnovators code.";
+        errTarget.classList.remove("d-none");
+      }
+    }
+
+    function stopCamera() {
+      if (html5QrCode && cameraRunning) {
+        cameraRunning = false;
+        try {
+          html5QrCode.stop().catch(function () {});
+        } catch (e) {}
+      }
+    }
+
+    function startCamera() {
+      if (typeof Html5Qrcode === "undefined" || !readerEl) return;
+      if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+      if (cameraRunning) return;
+
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: 250 },
+        function (decodedText) {
+          handleDecoded(decodedText, qrErrEl);
+        },
+        function () {}
+      ).then(function () {
+        cameraRunning = true;
+      }).catch(function () {
+        cameraRunning = false;
+        if (readerEl) readerEl.classList.add("d-none");
+        if (camErrEl) camErrEl.classList.remove("d-none");
+        if (uploadTabBtn && typeof bootstrap !== "undefined") {
+          bootstrap.Tab.getOrCreateInstance(uploadTabBtn).show();
+        }
+      });
+    }
+
+    document.querySelectorAll('#scanTabs button[data-bs-toggle="tab"]').forEach(function (tabBtn) {
+      tabBtn.addEventListener("shown.bs.tab", function (event) {
+        if (event.target.id === "tab-camera-btn") {
+          startCamera();
+        } else {
+          stopCamera();
+        }
+      });
+    });
+
+    window.addEventListener("beforeunload", stopCamera);
+    window.addEventListener("pagehide", stopCamera);
+
+    var fileInput = document.getElementById("qr-file");
+    if (fileInput) {
+      fileInput.addEventListener("change", function (e) {
+        if (uploadErrEl) uploadErrEl.classList.add("d-none");
+        var file = e.target.files && e.target.files[0];
+        if (!file || typeof Html5Qrcode === "undefined") return;
+        if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+        html5QrCode.scanFile(file, true)
+          .then(function (decodedText) {
+            handleDecoded(decodedText, uploadErrEl);
+          })
+          .catch(function () {
+            if (uploadErrEl) {
+              uploadErrEl.textContent = "No QR code found in that image. Try a clearer photo.";
+              uploadErrEl.classList.remove("d-none");
+            }
+          });
+      });
+    }
+
+    startCamera();
+  })();
+</script>
+{% endblock %}

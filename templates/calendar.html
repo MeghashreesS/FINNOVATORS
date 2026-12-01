@@ -1,144 +1,88 @@
-<!-- Package D | F10 Money calendar + projected-cash walk. -->
 {% extends "base.html" %}
 {% block title %}Money Calendar{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <div>
-    <h1 class="page-title mb-0">Money Calendar</h1>
-    <p class="page-subtitle mb-0">Loan deadlines and projected cash <span class="estimate-tag">estimate</span></p>
-  </div>
-</div>
+<h1 class="page-title">Money Calendar</h1>
+<p class="page-subtitle">Tap any day to see who and how much <span class="estimate-tag">estimate</span></p>
 
 <div class="fin-card">
   <div class="d-flex justify-content-between align-items-center mb-3">
-    <a href="{{ url_for('extras.calendar_view', month=prev_month) }}" class="btn btn-outline-muted btn-sm">&larr; Prev</a>
-    <div class="fw-bold">{{ month_name }}</div>
-    <a href="{{ url_for('extras.calendar_view', month=next_month) }}" class="btn btn-outline-muted btn-sm">Next &rarr;</a>
+    <a href="{{ url_for('extras.calendar_view', m=prev_month) }}" class="icon-btn">‹</a>
+    <div class="fw-bold">{{ month_name }} {{ year }}</div>
+    <a href="{{ url_for('extras.calendar_view', m=next_month) }}" class="icon-btn">›</a>
   </div>
 
-  <div class="calendar-weekdays">
-    <div class="calendar-weekday">Sun</div>
-    <div class="calendar-weekday">Mon</div>
-    <div class="calendar-weekday">Tue</div>
-    <div class="calendar-weekday">Wed</div>
-    <div class="calendar-weekday">Thu</div>
-    <div class="calendar-weekday">Fri</div>
-    <div class="calendar-weekday">Sat</div>
-  </div>
+  <div class="cal-grid">
+    <div class="cal-dow">M</div><div class="cal-dow">T</div><div class="cal-dow">W</div>
+    <div class="cal-dow">T</div><div class="cal-dow">F</div><div class="cal-dow">S</div>
+    <div class="cal-dow">S</div>
 
-  <div class="calendar-grid">
-    {% for week in month_days %}
-      {% for day in week %}
-        {% set d_str = day.strftime('%Y-%m-%d') %}
-        {% if day.month != month %}
-          <div class="cal-cell cal-empty"></div>
-        {% else %}
-          {% set events = day_events.get(d_str, []) %}
-          <div class="cal-cell {% if d_str == today_str %}cal-today{% endif %}">
-            <div class="cal-day-num">{{ day.day }}</div>
-            {% if events %}
-              <div class="cal-dots">
-                {% for ev in events %}
-                  <span
-                    class="cal-dot cal-dot-{{ ev['kind'] }}"
-                    title="{{ ev['other_name'] }}: ₹{{ '%.2f'|format(ev['amount']) }} ({{ ev['kind'] }})"
-                  ></span>
-                {% endfor %}
-              </div>
-            {% endif %}
-          </div>
-        {% endif %}
-      {% endfor %}
+    {% for cell in cells %}
+      {% if cell.day %}
+        <a href="?m={{ month_key }}&d={{ cell.date }}"
+           class="cal-day{{ ' today' if cell.is_today }}{{ ' selected' if cell.date == selected_date }}">
+          <span>{{ cell.day }}</span>
+          <span class="cal-dots">
+            {% if cell.has_in %}<i class="cal-dot dot-in"></i>{% endif %}
+            {% if cell.has_out %}<i class="cal-dot dot-out"></i>{% endif %}
+            {% if cell.has_over %}<i class="cal-dot dot-over"></i>{% endif %}
+          </span>
+        </a>
+      {% else %}
+        <div class="cal-day empty-cell"></div>
+      {% endif %}
     {% endfor %}
   </div>
 
-  <div class="d-flex flex-wrap gap-3 mt-3 pt-2 border-top small text-muted">
-    <span><span class="cal-dot cal-dot-receive me-1"></span> Receive</span>
-    <span><span class="cal-dot cal-dot-pay me-1"></span> Pay</span>
-    <span><span class="cal-dot cal-dot-overdue me-1"></span> Overdue (from today)</span>
+  <div class="cal-legend">
+    <span><i class="dot-in"></i>You receive</span>
+    <span><i class="dot-out"></i>You pay</span>
+    <span><i class="dot-over"></i>Overdue</span>
   </div>
 </div>
 
-{% if day_events %}
+<div class="section-head"><h2 class="section-title">{{ selected_label }}</h2></div>
 <div class="fin-card">
-  <div class="section-head">
-    <h2 class="section-title">Due &amp; overdue items</h2>
-    <span class="estimate-tag">live data</span>
-  </div>
-  {% for d_str, events in day_events|dictsort %}
-    {% for ev in events %}
-      <div class="list-row">
-        <div>
-          <div class="fw-bold small">
-            {% if ev['is_lender'] %}
-              Receive from {{ ev['other_name'] }}
-            {% else %}
-              Pay {{ ev['other_name'] }}
-            {% endif %}
-          </div>
-          <div class="small text-muted">
-            {% if ev['kind'] == 'overdue' %}
-              <span class="text-danger fw-semibold">Overdue (was {{ ev['due_date'] }}, counted today)</span>
-            {% else %}
-              Due {{ ev['due_date'] }}
-            {% endif %}
-          </div>
-        </div>
-        <div class="fw-bold" style="color: {% if ev['kind'] == 'overdue' %}#dc2626{% elif ev['is_lender'] %}var(--teal-700){% else %}var(--amber-600){% endif %};">
-          {% if ev['is_lender'] %}+{% else %}-{% endif %}₹{{ "%.2f"|format(ev['amount']) }}
-        </div>
+  {% for e in day_events %}
+    <div class="person-row">
+      <div class="avatar av-{{ e.other_id % 6 }}">{{ e.other_name[:1] }}</div>
+      <div class="person-main">
+        <div class="person-name">{{ e.other_name }}</div>
+        <div class="person-sub">{{ e.label }}</div>
       </div>
-    {% endfor %}
+      <div class="person-amt">
+        <div class="a {{ 'v-in' if e.direction == 'in' else 'v-out' }}">₹{{ '%.2f'|format(e.amount) }}</div>
+        <div class="s">{{ 'you receive' if e.direction == 'in' else 'you pay' }}</div>
+      </div>
+    </div>
+  {% else %}
+    <div class="empty"><p>Nothing due on this day.</p></div>
   {% endfor %}
 </div>
-{% endif %}
 
+<div class="section-head">
+  <h2 class="section-title">Projected-cash walk</h2>
+  <span class="estimate-tag">estimate</span>
+</div>
 <div class="fin-card">
-  <div class="section-head">
-    <h2 class="section-title">Projected-cash walk</h2>
-    <span class="estimate-tag">estimate</span>
+  <div class="stat-list">
+    <div class="stat-row">
+      <span>Starting cash left</span>
+      <span>₹{{ '%.2f'|format(walk_data['starting_cash']) }}</span>
+    </div>
+    <div class="stat-row">
+      <span>Emergency reserve</span>
+      <span>₹{{ '%.2f'|format(walk_data['reserve']) }}</span>
+    </div>
   </div>
-  <div class="small text-muted mb-2">
-    Starting cash left: <strong>₹{{ "%.2f"|format(walk_data['starting_cash']) }}</strong>
-    (estimate) · Emergency reserve: <strong>₹{{ "%.2f"|format(walk_data['reserve']) }}</strong>
-  </div>
-
   {% if walk_data['danger_days'] %}
-    <div class="mb-3">
+    <div class="mt-2">
       {% for dd in walk_data['danger_days'] %}
-        <div class="danger-row small fw-semibold mb-1">
-          Danger day {{ dd['date'] }}: projected cash ₹{{ "%.2f"|format(dd['projected_cash']) }}
-          (estimate) — shortfall of ₹{{ "%.2f"|format(dd['shortfall']) }} below emergency reserve.
-        </div>
+        <p class="v-over small fw-semibold mb-1">
+          Danger day {{ dd['date'] }}: projected ₹{{ '%.2f'|format(dd['projected_cash']) }} (shortfall ₹{{ '%.2f'|format(dd['shortfall']) }})
+        </p>
       {% endfor %}
     </div>
-  {% endif %}
-
-  {% if walk_data['walk'] %}
-    {% for step in walk_data['walk'] %}
-      <div class="list-row">
-        <div>
-          <div class="fw-bold small">
-            {{ step['effective_date'] }}
-            {% if step['is_overdue'] %}<span class="status-badge status-declined ms-1">overdue</span>{% endif %}
-            {% if step['is_danger'] %}<span class="status-badge status-declined ms-1">danger day</span>{% endif %}
-          </div>
-          <div class="text-muted" style="font-size: 0.76rem;">
-            {% if step['is_lender'] %}Receive from{% else %}Pay{% endif %} {{ step['other_name'] }}
-            ({% if step['delta'] >= 0 %}+{% else %}-{% endif %}₹{{ "%.2f"|format(step['amount']) }})
-          </div>
-        </div>
-        <div class="text-end">
-          <div class="fw-bold {% if step['is_danger'] %}text-danger{% endif %}">
-            ₹{{ "%.2f"|format(step['projected_cash']) }}
-          </div>
-          <div class="estimate-tag">estimate</div>
-        </div>
-      </div>
-    {% endfor %}
-  {% else %}
-    <p class="text-muted small mb-0">No unpaid loan deadlines to project right now.</p>
   {% endif %}
 </div>
 {% endblock %}

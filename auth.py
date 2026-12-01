@@ -78,6 +78,17 @@ def login_required(view):
     return wrapped_view
 
 
+def verify_user_pin(user_id: int, pin: str) -> bool:
+    """Verify a user's 4-digit Finnovators PIN against users.pin_hash. Never logs PIN."""
+    pin = (pin or "").strip()
+    if not (pin.isdigit() and len(pin) == 4):
+        return False
+    row = db.query("SELECT pin_hash FROM users WHERE id = ?", (user_id,), one=True)
+    if row is None:
+        return False
+    return check_password_hash(row["pin_hash"], pin)
+
+
 def _demo_users():
     if not current_app.config.get("DEMO_MODE", False):
         return []
@@ -180,10 +191,13 @@ def otp_verify():
         (pending["name"], pending["phone"], pending["pin_hash"], now_str),
     )
 
+    import wallet
+    wallet.adjust_balance(user_id, 5000.0, "opening", "Demo opening balance")
+
     session.clear()
     session["user_id"] = user_id
     flash(f"Welcome to Finnovators, {pending['name']}!", "success")
-    return redirect(url_for("home.home"))
+    return redirect(url_for("family.onboarding_family"))
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
@@ -241,10 +255,11 @@ def login():
                 "UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?",
                 (user["id"],),
             )
+            next_url = session.get("next_url")
             session.clear()
             session["user_id"] = user["id"]
             flash(f"Welcome back, {user['name']}!", "success")
-            return redirect(url_for("home.home"))
+            return redirect(next_url or url_for("home.home"))
 
         base_attempts = 0 if lock_expired else int(user["failed_attempts"] or 0)
         attempts = base_attempts + 1
@@ -295,3 +310,22 @@ def demo_login(user_id: int):
     session["user_id"] = user["id"]
     flash(f"Signed in as {user['name']} (Demo account).", "success")
     return redirect(url_for("home.home"))
+
+
+@auth_bp.route("/demo/reset", methods=["POST"])
+@login_required
+def demo_reset():
+    """Part 4: Reset the database to seeded demo state when DEMO_MODE is True."""
+    if not current_app.config.get("DEMO_MODE", False):
+        abort(403)
+
+    import os
+    db.close_db()
+    db_path = db._db_path()
+    if os.path.exists(db_path):
+        os.remove(db_path)
+    db.init_db()
+
+    session.clear()
+    flash("Demo data restored.", "success")
+    return redirect(url_for("auth.login"))

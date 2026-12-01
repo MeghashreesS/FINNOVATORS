@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Add Friend{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Finnovators QR</h1>
+<p class="page-subtitle">Add a friend directly on Finnovators.</p>
+
+<div class="fin-card text-center">
+  {% if state == 'self' %}
+    <div class="avatar av-{{ target['id'] % 6 }} mx-auto mb-2">{{ target['name'][:1]|upper }}</div>
+    <div class="fw-bold mb-1">That's your own QR</div>
+    <p class="small text-muted mb-3">Share your QR from My profile &amp; QR for friends to scan.</p>
+    <a href="{{ url_for('profile.profile') }}" class="btn btn-teal btn-sm">Back to My profile</a>
+  {% elif state == 'already_friends' %}
+    <div class="avatar av-{{ target['id'] % 6 }} mx-auto mb-2">{{ target['name'][:1]|upper }}</div>
+    <div class="fw-bold mb-1">You are already friends with {{ target['name'] }}</div>
+    <p class="small text-muted mb-3">{{ target['phone'] }}</p>
+    <a href="{{ url_for('loans.loans_list', friend_id=target['id']) }}" class="btn btn-teal btn-sm">View loans with {{ target['name'].split()[0] }}</a>
+  {% elif state == 'confirm' %}
+    <div class="avatar av-{{ target['id'] % 6 }} mx-auto mb-2">{{ target['name'][:1]|upper }}</div>
+    <div class="fw-bold mb-1">Add {{ target['name'] }} as a friend?</div>
+    <p class="small text-muted mb-3">{{ target['phone'] }} · on Finnovators</p>
+    <form method="post" action="{{ url_for('friends.contact_add', user_id=target['id']) }}">
+      <button type="submit" class="btn btn-teal w-100">Confirm &amp; add friend</button>
+    </form>
+  {% elif state == 'invalid' %}
+    <div class="fw-bold mb-1">That QR is not valid</div>
+    <p class="small text-muted mb-3">The scanned code does not contain a valid 10-digit Finnovators phone number.</p>
+    <a href="{{ url_for('friends.scan') }}" class="btn btn-teal btn-sm">Try again</a>
+  {% else %}
+    <div class="fw-bold mb-1">Not on Finnovators yet</div>
+    <p class="small text-muted mb-3">{{ phone }} is not registered yet. Share Finnovators with them to connect.</p>
+    <a href="{{ url_for('friends.contacts') }}" class="btn btn-outline-teal btn-sm">Back to Contacts</a>
+  {% endif %}
+</div>
+{% endblock %}

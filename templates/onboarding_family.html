@@ -1,0 +1,64 @@
+<!-- Part 5 & 7 | Multi-person earning-member onboarding. -->
+{% extends "base.html" %}
+{% block title %}Family Support{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Do you send money to family each month?</h1>
+    <p class="page-subtitle mb-0">Add them now and Finnovators will remind you before each payment is due.</p>
+  </div>
+  <a href="{{ url_for('home.home') }}" class="btn btn-outline-teal btn-sm flex-shrink-0">Skip for now</a>
+</div>
+
+<form method="post" action="{{ url_for('family.onboarding_family') }}" class="fin-card" id="allowanceListForm">
+  <div id="allowanceRows">
+    <div class="allowance-row pb-3 mb-3 border-bottom">
+      <div class="mb-2">
+        <label class="form-label">Person's name</label>
+        <input type="text" class="form-control" name="person_name" placeholder="e.g. Aditi" required>
+      </div>
+      <div class="mb-2">
+        <label class="form-label">10-digit phone number</label>
+        <input type="tel" class="form-control" name="person_phone" maxlength="10" inputmode="numeric" placeholder="e.g. 9876543215" required>
+      </div>
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label">Monthly amount (₹)</label>
+          <input type="number" step="0.01" min="0.01" max="50000" class="form-control tabular-nums" name="amount" placeholder="3000" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label">Day of month (1–28)</label>
+          <input type="number" min="1" max="28" class="form-control tabular-nums" name="day_of_month" placeholder="1" required>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" id="addAllowanceRow" class="btn btn-outline-teal btn-sm w-100 mb-3">+ Add another person</button>
+
+  <p class="note-line mb-3">
+    Days are capped at 1–28 because every month has those days. Registered users must accept with their PIN before anything is shared.
+  </p>
+
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-teal flex-fill">Save allowances</button>
+    <a href="{{ url_for('home.home') }}" class="btn btn-outline-teal">Skip for now</a>
+  </div>
+</form>
+
+<script>
+  (function () {
+    var addBtn = document.getElementById("addAllowanceRow");
+    var container = document.getElementById("allowanceRows");
+    if (!addBtn || !container) return;
+    addBtn.addEventListener("click", function () {
+      var first = container.querySelector(".allowance-row");
+      if (!first) return;
+      var clone = first.cloneNode(true);
+      clone.querySelectorAll("input").forEach(function (inp) { inp.value = ""; });
+      container.appendChild(clone);
+    });
+  })();
+</script>
+{% endblock %}

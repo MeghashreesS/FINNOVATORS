@@ -18,13 +18,14 @@
   </div>
   <div class="text-end">
     <div class="metric-label">Owed to you <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['lent']) }}</div>
+    <div class="metric-value v-in">₹{{ "%.2f"|format(summary['lent']) }}</div>
   </div>
 </div>
 
 <div class="d-grid gap-2 d-flex mb-3">
   <a href="{{ url_for('loans.lend') }}" class="btn btn-teal flex-fill">Lend money</a>
   <a href="{{ url_for('loans.borrow') }}" class="btn btn-amber flex-fill">Borrow request</a>
+  <a href="{{ url_for('splits.split_new') }}" class="btn btn-outline-muted flex-fill">Split a bill</a>
 </div>
 
 {% if incoming_requests %}
@@ -42,7 +43,8 @@
   </div>
   <div class="fs-4 fw-bold mb-2">₹{{ "%.2f"|format(req['amount']) }}</div>
   <div class="d-flex gap-2">
-    <form method="post" action="{{ url_for('loans.request_accept', req_id=req['id']) }}" class="flex-fill">
+    <form method="post" action="{{ url_for('loans.request_accept', req_id=req['id']) }}" class="flex-fill js-pin-form" data-pin-action="Accept borrow request of ₹{{ '%.2f'|format(req['amount']) }} from {{ req['borrower_name'] }}">
+      <input type="hidden" name="pin" value="">
       <button type="submit" class="btn btn-teal btn-sm w-100">Accept</button>
     </form>
     <form method="post" action="{{ url_for('loans.request_decline', req_id=req['id']) }}" class="flex-fill">
@@ -81,7 +83,7 @@
   <h2 class="section-title">Declined borrow requests</h2>
 </div>
 {% for req in declined_requests %}
-<div class="fin-card" style="border-color: var(--amber-100); background: var(--amber-50);">
+<div class="fin-card attention">
   <div class="d-flex justify-content-between align-items-start mb-1">
     <div>
       <div class="fw-bold">{{ req['lender_name'] }} declined ₹{{ "%.2f"|format(req['amount']) }}</div>
@@ -111,6 +113,13 @@
         {% else %}
           <div class="fw-bold">You borrowed from {{ loan['lender_name'] }}</div>
         {% endif %}
+        {% if loan['split_description'] %}
+          <div class="small fw-semibold v-in">
+            <a href="{{ url_for('splits.split_detail', split_id=loan['split_id']) }}" class="text-decoration-none v-in">
+              {{ loan['split_description'] }} · your share
+            </a>
+          </div>
+        {% endif %}
         <div class="small text-muted">Due {{ loan['due_date'] }}</div>
       </div>
       <span class="status-badge status-{{ loan['status'] }}">{{ loan['status'].replace('_', ' ') }}</span>
@@ -121,7 +130,7 @@
         <span class="fs-5 fw-bold">₹{{ "%.2f"|format(loan['left']) }}</span>
         <span class="small text-muted">left of ₹{{ "%.2f"|format(loan['amount']) }}</span>
       </div>
-      <div class="small fw-semibold" style="color: var(--teal-700);">
+      <div class="small fw-semibold v-in">
         Repaid ₹{{ "%.2f"|format(loan['amount_repaid']) }}
       </div>
     </div>
@@ -138,9 +147,31 @@
               <span class="status-badge status-pending me-1">Repayment waiting</span>
               <span class="fw-bold small">₹{{ "%.2f"|format(rep['amount']) }}</span>
               <span class="text-muted small">({{ rep['date'] }})</span>
+              {% if rep['note'] %}
+                <div class="small text-muted">"{{ rep['note'] }}"</div>
+              {% endif %}
+              {% if rep['receipt_file'] %}
+                <button type="button" class="btn btn-outline-teal btn-sm mt-1" data-bs-toggle="modal" data-bs-target="#receiptModal_{{ rep['id'] }}">
+                  View receipt
+                </button>
+                <div class="modal fade" id="receiptModal_{{ rep['id'] }}" tabindex="-1" aria-hidden="true">
+                  <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content fin-card">
+                      <div class="modal-header border-0 pb-1">
+                        <h5 class="modal-title fw-bold fs-6">Repayment receipt</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                      </div>
+                      <div class="modal-body pt-1 text-center">
+                        <img src="{{ url_for('loans.receipt', rep_id=rep['id']) }}" class="img-fluid rounded" alt="Repayment receipt">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              {% endif %}
             </div>
             {% if loan['role'] == 'lender' %}
-              <form method="post" action="{{ url_for('loans.repay_confirm', rep_id=rep['id']) }}">
+              <form method="post" action="{{ url_for('loans.repay_confirm', rep_id=rep['id']) }}" class="js-pin-form" data-pin-action="Confirm ₹{{ '%.2f'|format(rep['amount']) }} repayment from {{ loan['borrower_name'] }}">
+                <input type="hidden" name="pin" value="">
                 <button type="submit" class="btn btn-teal btn-sm">Confirm</button>
               </form>
             {% endif %}
@@ -150,22 +181,146 @@
     {% endif %}
 
     {% if loan['role'] == 'borrower' and loan['status'] != 'paid' and loan['max_recordable'] > 0 %}
-      <form method="post" action="{{ url_for('loans.repay_record', loan_id=loan['id']) }}" class="d-flex gap-2 mt-2 pt-2 border-top">
-        <input
-          type="number"
-          step="0.01"
-          min="0.01"
-          max="{{ loan['max_recordable'] }}"
-          name="amount"
-          class="form-control form-control-sm"
-          placeholder="Repay up to ₹{{ '%.2f'|format(loan['max_recordable']) }}"
-          required
-        >
-        <button type="submit" class="btn btn-amber btn-sm flex-shrink-0">Record repay</button>
+      <form method="post" action="{{ url_for('loans.repay_record', loan_id=loan['id']) }}" enctype="multipart/form-data" class="mt-2 pt-2 border-top">
+        <div class="d-flex gap-2 mb-2">
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            max="{{ loan['max_recordable'] }}"
+            name="amount"
+            class="form-control form-control-sm"
+            placeholder="Repay up to ₹{{ '%.2f'|format(loan['max_recordable']) }}"
+            required
+          >
+          <button type="submit" class="btn btn-amber btn-sm flex-shrink-0">Record repay</button>
+        </div>
+        <input type="text" name="note" maxlength="200" class="form-control form-control-sm mb-2" placeholder="Optional note (e.g. Sent via GPay)">
+        <input type="file" name="receipt" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm">
       </form>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
+      <button
+        class="btn btn-outline-muted btn-sm"
+        type="button"
+        data-bs-toggle="collapse"
+        data-bs-target="#notes_{{ loan['id'] }}"
+        aria-expanded="false"
+      >
+        Notes ({{ loan['note_count'] }})
+        {% if loan['note_count'] > 0 %}
+          <span class="badge-count ms-1">{{ loan['note_count'] }}</span>
+        {% endif %}
+      </button>
+
+      {% if loan['role'] == 'lender' and loan['status'] != 'paid' %}
+        <button
+          type="button"
+          class="btn btn-soft btn-sm"
+          data-bs-toggle="modal"
+          data-bs-target="#reminderModal_{{ loan['id'] }}"
+        >
+          Write a reminder
+        </button>
+      {% endif %}
+    </div>
+
+    <div class="collapse mt-2" id="notes_{{ loan['id'] }}">
+      <div class="fin-card mb-0">
+        {% if loan['notes'] %}
+          {% for n in loan['notes'] %}
+            <div class="py-1 {% if not loop.last %}border-bottom{% endif %}">
+              <div class="small"><strong>{{ n['first_name'] }}</strong> <span class="text-muted">· {{ n['date'] }}</span></div>
+              <div class="small">{{ n['body'] }}</div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="small text-muted mb-1">No notes yet.</div>
+        {% endif %}
+        <form method="post" action="{{ url_for('loans.loan_note_add', loan_id=loan['id']) }}" class="d-flex gap-2 mt-2">
+          <input
+            type="text"
+            name="body"
+            maxlength="300"
+            class="form-control form-control-sm"
+            placeholder="Add a short note (max 300 chars)"
+            required
+          >
+          <button type="submit" class="btn btn-teal btn-sm flex-shrink-0">Post</button>
+        </form>
+      </div>
+    </div>
+
+    {% if loan['role'] == 'lender' and loan['status'] != 'paid' %}
+      <div class="modal fade" id="reminderModal_{{ loan['id'] }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content fin-card">
+            <div class="modal-header border-0 pb-1">
+              <h5 class="modal-title fw-bold fs-6">Polite reminder for {{ loan['borrower_name'] }}</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-1">
+              <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="Reminder tone">
+                {% for tone, label in [('gentle', 'Gentle'), ('neutral', 'Neutral'), ('firm', 'Firm (overdue)')] %}
+                  <button
+                    type="button"
+                    class="btn {% if loan['default_tone'] == tone %}btn-teal{% else %}btn-outline-muted{% endif %} js-tone-btn"
+                    data-target="remText_{{ loan['id'] }}"
+                    data-msg="{{ loan['reminders'][tone] }}"
+                  >
+                    {{ label }}
+                  </button>
+                {% endfor %}
+              </div>
+              <textarea
+                id="remText_{{ loan['id'] }}"
+                class="form-control form-control-sm mb-2"
+                rows="3"
+                readonly
+              >{{ loan['reminders'][loan['default_tone']] }}</textarea>
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="small text-muted">Finnovators sends nothing — copy and send it yourself.</span>
+                <button type="button" class="btn btn-teal btn-sm flex-shrink-0 js-copy-btn" data-target="remText_{{ loan['id'] }}">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     {% endif %}
   </div>
   {% endfor %}
+
+  <script>
+    (function () {
+      document.querySelectorAll(".js-tone-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = document.getElementById(btn.getAttribute("data-target"));
+          if (target) target.value = btn.getAttribute("data-msg");
+          btn.parentElement.querySelectorAll(".js-tone-btn").forEach(function (b) {
+            b.classList.remove("btn-teal");
+            b.classList.add("btn-outline-muted");
+          });
+          btn.classList.remove("btn-outline-muted");
+          btn.classList.add("btn-teal");
+        });
+      });
+      document.querySelectorAll(".js-copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = document.getElementById(btn.getAttribute("data-target"));
+          if (!target) return;
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(target.value);
+          } else {
+            target.select();
+            document.execCommand("copy");
+          }
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+        });
+      });
+    })();
+  </script>
 {% else %}
   <div class="fin-card text-center py-4">
     <p class="text-muted small mb-2">No loans recorded yet.</p>

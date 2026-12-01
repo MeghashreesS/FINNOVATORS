@@ -7,8 +7,8 @@
 #
 # The whole project must start with:  python app.py
 
-from flask import Flask, render_template_string, session, url_for
-from auth import auth_bp, current_user_id
+from flask import Flask, flash, redirect, render_template_string, session, url_for
+from auth import auth_bp, current_user, current_user_id
 import db
 from extras import extras_bp
 from family import family_bp
@@ -16,11 +16,15 @@ from friends import friends_bp
 from home import home_bp, pending_items
 from loans import loans_bp
 from money import money_bp
+from profile import profile_bp
+from splits import splits_bp
+from wallet import wallet_bp
 
 
 def create_app() -> Flask:
     app = Flask(__name__)
     app.config.from_pyfile("config.py")
+    app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 
     db.init_db(app)
 
@@ -31,13 +35,21 @@ def create_app() -> Flask:
     app.register_blueprint(home_bp)
     app.register_blueprint(extras_bp)
     app.register_blueprint(family_bp)
+    app.register_blueprint(splits_bp)
+    app.register_blueprint(wallet_bp)
+    app.register_blueprint(profile_bp)
 
     @app.context_processor
     def inject_pending_items():
         uid = current_user_id()
         if uid is None:
-            return {"pending_items": None}
-        return {"pending_items": pending_items(uid)}
+            return {"pending_items": None, "current_user": current_user}
+        return {"pending_items": pending_items(uid), "current_user": current_user}
+
+    @app.errorhandler(413)
+    def file_too_large(err):
+        flash("Receipt image is too large (maximum 5 MB).", "error")
+        return redirect(url_for("loans.loans_list"))
 
     @app.errorhandler(403)
     def forbidden(err):

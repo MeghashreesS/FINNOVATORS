@@ -16,14 +16,28 @@
 # Status moves active -> partly_paid -> paid.
 
 from datetime import date, datetime
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
-from auth import current_user_id, login_required
+import os
+import secrets
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_from_directory, url_for
+from auth import current_user_id, login_required, verify_user_pin
 import db
 import finance
+import wallet
 
 loans_bp = Blueprint("loans", __name__)
 
 MAX_LOAN_AMOUNT = 50000.0
+ALLOWED_RECEIPT_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _is_valid_image_magic(head: bytes, ext: str) -> bool:
+    if ext == ".png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in (".jpg", ".jpeg"):
+        return head.startswith(b"\xff\xd8\xff")
+    if ext == ".webp":
+        return len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+    return False
 
 
 def _user_friends(uid: int):
@@ -98,10 +112,14 @@ def loans_list():
         """
         SELECT l.*,
                lender.name AS lender_name,
-               borrower.name AS borrower_name
+               borrower.name AS borrower_name,
+               sp.description AS split_description,
+               sp.id AS split_id
         FROM loans l
         JOIN users lender ON lender.id = l.lender_id
         JOIN users borrower ON borrower.id = l.borrower_id
+        LEFT JOIN split_shares ss ON ss.loan_id = l.id
+        LEFT JOIN splits sp ON sp.id = ss.split_id
         WHERE l.lender_id = ? OR l.borrower_id = ?
         ORDER BY
             CASE l.status WHEN 'active' THEN 0 WHEN 'partly_paid' THEN 1 ELSE 2 END,
@@ -111,7 +129,16 @@ def loans_list():
         (uid, uid),
     )
 
+    friend_filter = request.args.get("friend_id", type=int)
+    if friend_filter:
+        loan_rows = [
+            r for r in loan_rows
+            if r["lender_id"] == friend_filter or r["borrower_id"] == friend_filter
+        ]
+
     loans_data = []
+    today_dt = date.today()
+    today_str = today_dt.strftime("%Y-%m-%d")
     for row in loan_rows:
         item = dict(row)
         reps = db.query(
@@ -128,6 +155,36 @@ def loans_list():
         if item["amount"] > 0:
             pct = min(100, int(round((item["amount_repaid"] / item["amount"]) * 100)))
 
+        notes_rows = db.query(
+            """
+            SELECT n.id, n.body, n.created_at, u.name AS author_name
+            FROM loan_notes n
+            JOIN users u ON u.id = n.user_id
+            WHERE n.loan_id = ?
+            ORDER BY n.id ASC
+            """,
+            (item["id"],),
+        )
+        notes = [
+            {
+                "id": n["id"],
+                "body": n["body"],
+                "date": n["created_at"][:10],
+                "first_name": n["author_name"].split()[0],
+            }
+            for n in notes_rows
+        ]
+
+        days_overdue = 0
+        if item["status"] != "paid" and item["due_date"] < today_str:
+            due_dt = datetime.strptime(item["due_date"], "%Y-%m-%d").date()
+            days_overdue = max(0, (today_dt - due_dt).days)
+
+        borrower_first = item["borrower_name"].split()[0]
+        ctx = f" from {item['split_description']}" if item.get("split_description") else ""
+        amt_str = f"₹{left_confirmed:,.2f}"
+        default_tone = "firm" if days_overdue >= 3 else ("neutral" if days_overdue >= 1 else "gentle")
+
         item["repayments"] = rep_list
         item["pending_repayments"] = [r for r in rep_list if r["confirmed"] == 0]
         item["pending_total"] = pending_total
@@ -135,6 +192,19 @@ def loans_list():
         item["max_recordable"] = max_recordable
         item["progress_pct"] = pct
         item["role"] = "lender" if item["lender_id"] == uid else "borrower"
+        item["notes"] = notes
+        item["note_count"] = len(notes)
+        item["days_overdue"] = days_overdue
+        item["default_tone"] = default_tone
+        item["reminders"] = {
+            "gentle": f"Hey {borrower_first}, no rush at all — just a nudge about the {amt_str}{ctx}, whenever suits you.",
+            "neutral": f"Hi {borrower_first}, quick reminder about the {amt_str}{ctx} due on {item['due_date']}. Let me know when works.",
+            "firm": (
+                f"Hi {borrower_first}, the {amt_str}{ctx} was due on {item['due_date']}"
+                + (f" ({days_overdue} day{'s' if days_overdue != 1 else ''} ago)" if days_overdue > 0 else "")
+                + ". Please settle it soon or propose an instalment on Finnovators."
+            ),
+        }
         loans_data.append(item)
 
     incoming_requests = db.query(
@@ -203,6 +273,17 @@ def lend():
                 default_due=default_due,
             )
 
+        if data["amount"] > wallet.get_balance(uid):
+            flash("That would leave your balance below ₹0.", "error")
+            return render_template(
+                "loan_new.html",
+                mode="lend",
+                friends=friends,
+                safe_estimate=safe_lend,
+                form_data=request.form,
+                default_due=default_due,
+            )
+
         if data["amount"] > safe_lend:
             flash(
                 f"Estimate warning: lending ₹{data['amount']:.2f} is above your "
@@ -211,6 +292,8 @@ def lend():
             )
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        wallet.adjust_balance(uid, -data["amount"], "lend", f"Lent ₹{data['amount']:.2f}", other_user_id=data["friend_id"])
+        wallet.adjust_balance(data["friend_id"], data["amount"], "borrow", f"Borrowed ₹{data['amount']:.2f}", other_user_id=uid)
         db.execute(
             """
             INSERT INTO loans (
@@ -303,7 +386,17 @@ def request_accept(req_id: int):
         flash("This borrow request is no longer pending.", "error")
         return redirect(url_for("loans.loans_list"))
 
+    if not verify_user_pin(uid, request.form.get("pin", "")):
+        flash("Wrong PIN. Borrow request was not accepted.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    if req["amount"] > wallet.get_balance(uid):
+        flash("That would leave your balance below ₹0.", "error")
+        return redirect(url_for("loans.loans_list"))
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    wallet.adjust_balance(uid, -req["amount"], "lend", f"Accepted borrow request ₹{req['amount']:.2f}", other_user_id=req["borrower_id"])
+    wallet.adjust_balance(req["borrower_id"], req["amount"], "borrow", f"Borrow request accepted ₹{req['amount']:.2f}", other_user_id=uid)
     db.execute(
         "UPDATE loan_requests SET status = 'accepted' WHERE id = ?",
         (req_id,),
@@ -410,13 +503,35 @@ def repay_record(loan_id: int):
         )
         return redirect(url_for("loans.loans_list"))
 
+    note = request.form.get("note", "").strip()
+    if len(note) > 200:
+        flash("Note must be 200 characters or fewer.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    receipt_filename = None
+    receipt_file = request.files.get("receipt")
+    if receipt_file and receipt_file.filename:
+        ext = os.path.splitext(receipt_file.filename)[1].lower()
+        if ext not in ALLOWED_RECEIPT_EXTS:
+            flash("Invalid receipt file type. Only PNG, JPG, or WEBP images are allowed.", "error")
+            return redirect(url_for("loans.loans_list"))
+        head = receipt_file.stream.read(12)
+        receipt_file.stream.seek(0)
+        if not _is_valid_image_magic(head, ext):
+            flash("Invalid image file. The file contents do not match a valid PNG, JPG, or WEBP image.", "error")
+            return redirect(url_for("loans.loans_list"))
+        receipt_dir = os.path.join(current_app.root_path, "uploads", "receipts")
+        os.makedirs(receipt_dir, exist_ok=True)
+        receipt_filename = secrets.token_hex(16) + ext
+        receipt_file.save(os.path.join(receipt_dir, receipt_filename))
+
     today_str = date.today().strftime("%Y-%m-%d")
     db.execute(
         """
-        INSERT INTO repayments (loan_id, amount, date, confirmed)
-        VALUES (?, ?, ?, 0)
+        INSERT INTO repayments (loan_id, amount, date, confirmed, note, receipt_file)
+        VALUES (?, ?, ?, 0, ?, ?)
         """,
-        (loan_id, amount, today_str),
+        (loan_id, amount, today_str, note or None, receipt_filename),
     )
     flash(
         f"Repayment of ₹{amount:.2f} recorded. Balance updates once the lender confirms.",
@@ -443,10 +558,22 @@ def repay_confirm(rep_id: int):
     if row is None:
         abort(404)
     if row["lender_id"] != uid:
+        flash("Only the lender can confirm a repayment.", "error")
         abort(403)
     if row["confirmed"] == 1:
-        flash("This repayment has already been confirmed.", "warning")
+        flash("Already confirmed.", "warning")
         return redirect(url_for("loans.loans_list"))
+
+    if not verify_user_pin(uid, request.form.get("pin", "")):
+        flash("Wrong PIN. Repayment was not confirmed.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    if row["amount"] > wallet.get_balance(row["borrower_id"]):
+        flash("That would leave your balance below ₹0.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    wallet.adjust_balance(row["borrower_id"], -row["amount"], "repay", f"Repayment confirmed ₹{row['amount']:.2f}", other_user_id=uid)
+    wallet.adjust_balance(uid, row["amount"], "repay_in", f"Repayment received ₹{row['amount']:.2f}", other_user_id=row["borrower_id"])
 
     new_repaid = round(row["amount_repaid"] + row["amount"], 2)
     if new_repaid >= round(row["loan_amount"], 2):
@@ -468,3 +595,57 @@ def repay_confirm(rep_id: int):
         "success",
     )
     return redirect(url_for("loans.loans_list"))
+
+
+
+@loans_bp.route("/loans/<int:loan_id>/note", methods=["POST"])
+@login_required
+def loan_note_add(loan_id: int):
+    uid = current_user_id()
+    loan = db.query("SELECT id, lender_id, borrower_id FROM loans WHERE id = ?", (loan_id,), one=True)
+    if loan is None:
+        abort(404)
+    if loan["lender_id"] != uid and loan["borrower_id"] != uid:
+        abort(403)
+
+    body = request.form.get("body", "").strip()
+    if not body:
+        flash("Please enter a note before posting.", "error")
+        return redirect(url_for("loans.loans_list"))
+    if len(body) > 300:
+        flash("Note must be 300 characters or fewer.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.execute(
+        """
+        INSERT INTO loan_notes (loan_id, user_id, body, created_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (loan_id, uid, body, now_str),
+    )
+    flash("Note added to loan.", "success")
+    return redirect(url_for("loans.loans_list"))
+
+
+
+@loans_bp.route("/receipts/<int:rep_id>", methods=["GET"])
+@login_required
+def receipt(rep_id: int):
+    uid = current_user_id()
+    row = db.query(
+        """
+        SELECT r.receipt_file, l.lender_id, l.borrower_id
+        FROM repayments r
+        JOIN loans l ON l.id = r.loan_id
+        WHERE r.id = ?
+        """,
+        (rep_id,),
+        one=True,
+    )
+    if row is None or not row["receipt_file"]:
+        abort(404)
+    if uid != row["lender_id"] and uid != row["borrower_id"]:
+        abort(403)
+    receipt_dir = os.path.join(current_app.root_path, "uploads", "receipts")
+    return send_from_directory(receipt_dir, row["receipt_file"])

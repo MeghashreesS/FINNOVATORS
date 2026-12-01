@@ -26,7 +26,7 @@
   </div>
   <div class="metric-card">
     <div class="metric-label">Total lent <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value" style="color: var(--teal-700);">₹{{ "%.2f"|format(summary['lent']) }}</div>
+    <div class="metric-value v-in">₹{{ "%.2f"|format(summary['lent']) }}</div>
   </div>
   <div class="metric-card">
     <div class="metric-label">Safe cash left <span class="estimate-tag">estimate</span></div>
@@ -35,10 +35,10 @@
 </div>
 
 {% if overdue_alerts %}
-<div class="fin-card" style="border-color: #fecaca; background: var(--danger-bg);">
-  <h2 class="section-title mb-2" style="color: var(--danger-text);">Overdue alerts</h2>
+<div class="fin-card attention">
+  <h2 class="section-title mb-2 v-over">Overdue alerts</h2>
   {% for alert in overdue_alerts %}
-    <div class="small fw-semibold mb-1" style="color: var(--danger-text);">
+    <div class="small fw-semibold mb-1 v-over">
       {% if alert['role'] == 'borrower' %}
         Owes ₹{{ "%.2f"|format(alert['amount']) }} to {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
       {% else %}
@@ -64,7 +64,7 @@
               Borrowed from {{ loan['lender_name'] }}
             {% endif %}
           </div>
-          <div class="text-muted" style="font-size: 0.76rem;">
+          <div class="small text-muted">
             Due {{ loan['due_date'] }}
             {% if loan['is_overdue'] %}<span class="status-badge status-declined ms-1">overdue</span>{% endif %}
           </div>

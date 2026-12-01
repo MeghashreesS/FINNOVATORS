@@ -1,0 +1,70 @@
+<!-- Part 3 | Send money (plain transfer, not a loan). -->
+{% extends "base.html" %}
+{% block title %}Send Money{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Send Money</h1>
+    <p class="page-subtitle mb-0">Plain transfer to a friend — not a loan.</p>
+  </div>
+  <a href="{{ url_for('home.home') }}" class="btn btn-outline-teal btn-sm">Home</a>
+</div>
+
+<div class="fin-card">
+  <div class="stat-row">
+    <span class="text-muted">Account balance <span class="demo-tag">DEMO</span></span>
+    <span class="fw-bold tabular-nums">₹{{ "{:,.2f}".format(balance) }}</span>
+  </div>
+</div>
+
+{% if not friends %}
+  <div class="fin-card">
+    <p class="empty mb-0">Add a friend first before sending money. <a href="{{ url_for('friends.friends_list') }}">Friends</a></p>
+  </div>
+{% else %}
+  <form method="post" action="{{ url_for('wallet.send_money') }}" class="fin-card">
+    <div class="mb-3">
+      <span class="demo-tag">DEMO — no real money moves.</span>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="to_user_id">Friend</label>
+      <select class="form-select" id="to_user_id" name="to_user_id" required>
+        {% for f in friends %}
+          <option value="{{ f['id'] }}">{{ f['name'] }} ({{ f['phone'] }})</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="amount">Amount (₹)</label>
+      <input type="number" step="0.01" min="0.01" max="50000" class="form-control tabular-nums" id="amount" name="amount" required>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="note">Note (optional)</label>
+      <input type="text" class="form-control" id="note" name="note" maxlength="120" placeholder="e.g. Coffee">
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="send_pin">Enter your Finnovators PIN</label>
+      <p class="note-line mb-1">This is your app PIN, not your UPI PIN. Finnovators never asks for bank details.</p>
+      <input
+        type="password"
+        class="form-control pin-input"
+        id="send_pin"
+        name="pin"
+        inputmode="numeric"
+        autocomplete="off"
+        maxlength="4"
+        pattern="[0-9]{4}"
+        placeholder="4-digit PIN"
+        required
+      >
+    </div>
+
+    <button type="submit" class="btn btn-amber w-100">Send money</button>
+  </form>
+{% endif %}
+{% endblock %}

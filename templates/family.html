@@ -13,15 +13,17 @@
   <h2 class="section-title">Pending parent requests for you</h2>
 </div>
 {% for req in incoming_requests %}
-<div class="fin-card" style="border-color: #fcd34d; background: var(--amber-50);">
+<div class="fin-card attention">
   <div class="fw-bold mb-1">{{ req['parent_name'] }} ({{ req['parent_phone'] }}) wants to link as your parent</div>
   <p class="small text-muted mb-2">If you accept, they get a read-only view of your spending, owed/lent totals, and loans. You can revoke anytime.</p>
   <form method="post" action="{{ url_for('family.family_accept', link_id=req['id']) }}">
     <div class="mb-2">
-      <label class="form-label" for="pin_{{ req['id'] }}">Enter your Finnovators PIN — this is not your UPI PIN.</label>
+      <label class="form-label" for="pin_{{ req['id'] }}">Enter your Finnovators PIN</label>
+      <p class="small text-muted mb-1">This is your app PIN, not your UPI PIN. Finnovators never asks for bank details.</p>
       <input
         type="password"
         inputmode="numeric"
+        autocomplete="off"
         maxlength="4"
         pattern="[0-9]{4}"
         class="form-control"
@@ -59,7 +61,7 @@
 {% endfor %}
 {% endif %}
 
-<div class="fin-card">
+<div class="fin-card card-violet">
   <h2 class="section-title mb-2">Request read-only link as a parent</h2>
   <p class="small text-muted mb-2">Enter your child's registered 10-digit phone number. They must confirm with their Finnovators PIN.</p>
   <form method="post" action="{{ url_for('family.family_request') }}" class="d-flex gap-2">
@@ -98,6 +100,114 @@
     {% endfor %}
   {% else %}
     <p class="text-muted small mb-0">No family links requested yet.</p>
+  {% endif %}
+</div>
+
+<div class="fin-card">
+  <div class="section-head">
+    <h2 class="section-title">Family allowances</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('family.onboarding_family') }}" class="btn btn-outline-teal btn-sm">Add another allowance</a>
+      {% if not show_allowance_form and active_receivers %}
+        <a href="{{ url_for('family.allowance_new') }}" class="btn btn-soft btn-sm">Add for linked</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if show_allowance_form or active_receivers %}
+    {% if show_allowance_form %}
+      <form method="post" action="{{ url_for('family.allowance_new') }}" class="mb-2">
+        <div class="mb-2">
+          <label class="form-label" for="receiver_id">Linked family member</label>
+          <select class="form-select" id="receiver_id" name="receiver_id" required>
+            {% for r in active_receivers %}
+              <option value="{{ r['id'] }}">{{ r['name'] }} ({{ r['phone'] }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label" for="label">Label</label>
+          <input type="text" class="form-control" id="label" name="label" placeholder="Monthly pocket money" required>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label" for="amount">Amount (₹)</label>
+            <input type="number" step="0.01" min="0.01" max="50000" class="form-control" id="amount" name="amount" placeholder="3000" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="day_of_month">Day (1–28)</label>
+            <input type="number" min="1" max="28" class="form-control" id="day_of_month" name="day_of_month" placeholder="1" required>
+          </div>
+        </div>
+        <p class="small text-muted mb-2">Capped at day 28 so every month has that day.</p>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-teal btn-sm flex-fill">Save allowance</button>
+          <a href="{{ url_for('family.family') }}" class="btn btn-outline-muted btn-sm">Cancel</a>
+        </div>
+      </form>
+    {% endif %}
+  {% else %}
+    <p class="text-muted small mb-0">Accept a family link with PIN first to set up a monthly allowance.</p>
+  {% endif %}
+
+  {% if active_allowances %}
+    {% for a in active_allowances %}
+      <div class="list-row">
+        <div>
+          <div class="fw-bold small">{{ a['label'] }} · ₹{{ "%.2f"|format(a['amount']) }}</div>
+          <div class="small text-muted">
+            {% if a['giver_id'] == uid %}
+              To {{ a['receiver_name'] }}
+            {% else %}
+              From {{ a['giver_name'] }}
+            {% endif %}
+            · Day {{ a['day_of_month'] }} of every month
+          </div>
+          <span class="demo-badge mt-1">DEMO — no real money moves</span>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+          {% if a['giver_id'] == uid %}
+            <form method="post" action="{{ url_for('family.allowance_mark_sent', a_id=a['id']) }}" class="js-pin-form" data-pin-action="Mark {{ a['label'] }} as sent (DEMO — no real money moves)">
+              <input type="hidden" name="pin" value="">
+              <button type="submit" class="btn btn-teal btn-sm">Mark as sent</button>
+            </form>
+          {% endif %}
+          <form method="post" action="{{ url_for('family.allowance_stop', a_id=a['id']) }}">
+            <button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Stop this allowance?">Stop</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  {% elif not show_allowance_form and active_receivers %}
+    <p class="text-muted small mb-0">No active allowances yet.</p>
+  {% endif %}
+
+  {% if private_reminders %}
+    <div class="mt-3 pt-2 border-top">
+      <div class="section-title mb-2">Private reminders (unregistered contacts)</div>
+      {% for rem in private_reminders %}
+        <div class="list-row">
+          <div>
+            <div class="fw-bold small">{{ rem['person_name'] }} · ₹{{ "{:,.2f}".format(rem['amount']) }}</div>
+            <div class="small text-muted">
+              {{ rem['person_phone'] }} · Day {{ rem['day_of_month'] }} · Private (nothing shared)
+            </div>
+          </div>
+          <div class="d-flex gap-2 align-items-center">
+            <button
+              type="button"
+              class="btn btn-outline-muted btn-sm"
+              onclick="alert('Demo mode: Share Finnovators with {{ rem['person_name'] }} ({{ rem['person_phone'] }})!')"
+            >
+              Invite
+            </button>
+            <form method="post" action="{{ url_for('family.reminder_stop', rem_id=rem['id']) }}">
+              <button type="submit" class="btn btn-outline-danger btn-sm">Stop</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
   {% endif %}
 </div>
 {% endblock %}

@@ -12,9 +12,10 @@
 import calendar as pycal
 from datetime import date, datetime
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
-from auth import current_user, current_user_id, login_required
+from auth import current_user, current_user_id, login_required, verify_user_pin
 import db
 import finance
+import wallet
 
 extras_bp = Blueprint("extras", __name__)
 
@@ -191,7 +192,7 @@ def calendar_view():
     today_dt = date.today()
     today_str = today_dt.strftime("%Y-%m-%d")
 
-    month_param = request.args.get("month", "").strip()
+    month_param = (request.args.get("m") or request.args.get("month") or "").strip()
     year, month = today_dt.year, today_dt.month
     if month_param:
         try:
@@ -202,10 +203,8 @@ def calendar_view():
 
     prev_year, prev_month = (year - 1, 12) if month == 1 else (year, month - 1)
     next_year, next_month = (year + 1, 1) if month == 12 else (year, month + 1)
-
-    cal = pycal.Calendar(firstweekday=6)  # Sunday first
-    month_days = cal.monthdatescalendar(year, month)
-    month_name = f"{pycal.month_name[month]} {year}"
+    month_key = f"{year:04d}-{month:02d}"
+    month_name = pycal.month_name[month]
 
     loans = db.query(
         """
@@ -220,36 +219,106 @@ def calendar_view():
         (uid, uid),
     )
 
-    day_events = {}
+    events_by_date = {}
     for loan in loans:
         remaining = round(max(0.0, loan["amount"] - loan["amount_repaid"]), 2)
         if remaining <= 0:
             continue
         is_lender = loan["lender_id"] == uid
         is_overdue = loan["due_date"] < today_str
-        kind = "overdue" if is_overdue else ("receive" if is_lender else "pay")
         display_date = today_str if is_overdue else loan["due_date"]
-        other = loan["borrower_name"] if is_lender else loan["lender_name"]
-        day_events.setdefault(display_date, []).append({
+        other_id = loan["borrower_id"] if is_lender else loan["lender_id"]
+        other_name = loan["borrower_name"] if is_lender else loan["lender_name"]
+        events_by_date.setdefault(display_date, []).append({
             "loan_id": loan["id"],
-            "kind": kind,
+            "other_id": other_id,
+            "other_name": other_name,
             "amount": remaining,
-            "other_name": other,
-            "due_date": loan["due_date"],
-            "is_lender": is_lender,
+            "direction": "in" if is_lender else "out",
+            "is_overdue": is_overdue,
+            "label": f"Overdue (was {loan['due_date']})" if is_overdue else f"Loan due {loan['due_date']}",
         })
 
+    for al in db.query(
+        """
+        SELECT a.*, g.name AS giver_name, r.name AS receiver_name
+        FROM allowances a
+        JOIN users g ON g.id = a.giver_id
+        JOIN users r ON r.id = a.receiver_id
+        WHERE a.active = 1 AND (a.giver_id = ? OR a.receiver_id = ?)
+        """,
+        (uid, uid),
+    ):
+        d_str = f"{year:04d}-{month:02d}-{int(al['day_of_month']):02d}"
+        is_giver = al["giver_id"] == uid
+        events_by_date.setdefault(d_str, []).append({
+            "other_id": al["receiver_id"] if is_giver else al["giver_id"],
+            "other_name": al["receiver_name"] if is_giver else al["giver_name"],
+            "amount": round(float(al["amount"]), 2),
+            "direction": "out" if is_giver else "in",
+            "is_overdue": False,
+            "label": al["label"],
+        })
+
+    for rem in db.query(
+        "SELECT * FROM allowance_reminders WHERE giver_id = ? AND active = 1",
+        (uid,),
+    ):
+        d_str = f"{year:04d}-{month:02d}-{int(rem['day_of_month']):02d}"
+        events_by_date.setdefault(d_str, []).append({
+            "other_id": int(rem["id"]),
+            "other_name": rem["person_name"],
+            "amount": round(float(rem["amount"]), 2),
+            "direction": "out",
+            "is_overdue": False,
+            "label": "Monthly reminder (unregistered)",
+        })
+
+    cal = pycal.Calendar(firstweekday=0)  # Monday first
+    cells = []
+    for week in cal.monthdayscalendar(year, month):
+        for d_num in week:
+            if d_num == 0:
+                cells.append({"day": 0, "date": "", "is_today": False, "has_in": False, "has_out": False, "has_over": False})
+            else:
+                d_str = f"{year:04d}-{month:02d}-{d_num:02d}"
+                evs = events_by_date.get(d_str, [])
+                cells.append({
+                    "day": d_num,
+                    "date": d_str,
+                    "is_today": d_str == today_str,
+                    "has_in": any(e["direction"] == "in" and not e["is_overdue"] for e in evs),
+                    "has_out": any(e["direction"] == "out" and not e["is_overdue"] for e in evs),
+                    "has_over": any(e["is_overdue"] for e in evs),
+                })
+
+    selected_date = (request.args.get("d") or request.args.get("day") or "").strip()
+    if not selected_date:
+        if today_str in events_by_date:
+            selected_date = today_str
+        else:
+            future = sorted(d for d in events_by_date if d >= today_str)
+            selected_date = future[0] if future else (sorted(events_by_date.keys())[0] if events_by_date else today_str)
+
+    try:
+        sel_dt = datetime.strptime(selected_date, "%Y-%m-%d").date()
+        selected_label = sel_dt.strftime("%d %B").lstrip("0")
+    except ValueError:
+        selected_label = selected_date
+
+    day_events = events_by_date.get(selected_date, [])
     walk_data = _projected_cash_walk(uid)
 
     return render_template(
         "calendar.html",
         month_name=month_name,
         year=year,
-        month=month,
+        month_key=month_key,
         prev_month=f"{prev_year:04d}-{prev_month:02d}",
         next_month=f"{next_year:04d}-{next_month:02d}",
-        month_days=month_days,
-        today_str=today_str,
+        cells=cells,
+        selected_date=selected_date,
+        selected_label=selected_label,
         day_events=day_events,
         walk_data=walk_data,
     )
@@ -461,6 +530,10 @@ def instalment_decline(plan_id: int):
 def pay():
     """F13: Simulated pay between two friends. DEMO — no real money moves."""
     uid = current_user_id()
+    if not verify_user_pin(uid, request.form.get("pin", "")):
+        flash("Incorrect or missing Finnovators PIN. Simulated payment was not recorded.", "error")
+        return redirect(url_for("friends.friends_list"))
+
     to_raw = request.form.get("to_user_id", "").strip()
     amount_raw = request.form.get("amount", "").strip()
 
@@ -527,3 +600,114 @@ def pay():
         "success",
     )
     return redirect(url_for("friends.friends_list"))
+
+
+
+@extras_bp.route("/pay/external", methods=["GET", "POST"])
+@login_required
+def pay_external():
+    """Part 6: Recorded payment to/from an unregistered person. Not a loan."""
+    uid = current_user_id()
+    today_str = date.today().strftime("%Y-%m-%d")
+    prefill_name = request.args.get("name", "").strip()
+    prefill_phone = request.args.get("phone", "").strip()
+
+    if request.method == "POST":
+        ext_name = request.form.get("external_name", "").strip()
+        ext_phone = request.form.get("external_phone", "").strip()
+        amt_raw = request.form.get("amount", "").strip()
+        direction = request.form.get("direction", "out").strip()
+        tx_date = request.form.get("date", "").strip()
+        note = request.form.get("note", "").strip()
+        count_in_cash = 1 if request.form.get("count_in_cash") else 0
+
+        if not ext_name:
+            flash("Please enter the person's name.", "error")
+            return render_template(
+                "pay_external.html",
+                prefill_name=ext_name,
+                prefill_phone=ext_phone,
+                today_str=today_str,
+            )
+
+        if ext_phone and not (ext_phone.isdigit() and len(ext_phone) == 10):
+            flash("Phone number must be 10 digits if provided.", "error")
+            return render_template(
+                "pay_external.html",
+                prefill_name=ext_name,
+                prefill_phone=ext_phone,
+                today_str=today_str,
+            )
+
+        try:
+            amount = round(float(amt_raw), 2)
+        except (TypeError, ValueError):
+            flash("Please enter a valid amount.", "error")
+            return render_template(
+                "pay_external.html",
+                prefill_name=ext_name,
+                prefill_phone=ext_phone,
+                today_str=today_str,
+            )
+
+        if amount <= 0 or amount > 50000:
+            flash("Amount must be above ₹0 and at most ₹50,000.", "error")
+            return render_template(
+                "pay_external.html",
+                prefill_name=ext_name,
+                prefill_phone=ext_phone,
+                today_str=today_str,
+            )
+
+        if direction not in ("out", "in"):
+            direction = "out"
+
+        try:
+            parsed_dt = datetime.strptime(tx_date, "%Y-%m-%d").date()
+        except ValueError:
+            flash("Please enter a valid date (YYYY-MM-DD).", "error")
+            return render_template(
+                "pay_external.html",
+                prefill_name=ext_name,
+                prefill_phone=ext_phone,
+                today_str=today_str,
+            )
+
+        delta = -amount if direction == "out" else amount
+        if delta < 0 and abs(delta) > wallet.get_balance(uid):
+            flash("That would leave your balance below ₹0.", "error")
+            return render_template(
+                "pay_external.html",
+                prefill_name=ext_name,
+                prefill_phone=ext_phone,
+                today_str=today_str,
+            )
+
+        created_str = parsed_dt.strftime("%Y-%m-%d") + " 12:00:00"
+        conn = db.get_db()
+        new_bal = round(wallet.get_balance(uid) + delta, 2)
+        conn.execute("UPDATE users SET balance = ? WHERE id = ?", (new_bal, uid))
+        conn.execute(
+            """
+            INSERT INTO transactions (
+                from_user_id, to_user_id, amount, created_at,
+                external_name, external_phone, note, direction, count_in_cash
+            )
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (uid, amount, created_str, ext_name, ext_phone, note, direction, count_in_cash),
+        )
+        conn.commit()
+        flash(
+            f"Recorded ₹{amount:.2f} {'to' if direction == 'out' else 'from'} {ext_name}. "
+            "Recorded only — Finnovators does not move money.",
+            "success",
+        )
+        return redirect(url_for("home.history", filter="payments"))
+
+    return render_template(
+        "pay_external.html",
+        prefill_name=prefill_name,
+        prefill_phone=prefill_phone,
+        today_str=today_str,
+    )

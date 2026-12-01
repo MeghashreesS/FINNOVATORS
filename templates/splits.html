@@ -1,0 +1,163 @@
+<!-- Part 5 | Split a bill: list and live settle-up view. -->
+{% extends "base.html" %}
+{% block title %}{% if detail_split %}{{ detail_split['description'] }}{% else %}Split Bills{% endif %}{% endblock %}
+
+{% block content %}
+{% if detail_split %}
+  <div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+      <h1 class="page-title">{{ detail_split['description'] }}</h1>
+      <p class="page-subtitle mb-0 tabular-nums">
+        ₹{{ "{:,.2f}".format(detail_split['total_amount']) }} ·
+        {% if is_payer_viewing %}you paid{% else %}paid by {{ detail_split['payer_name'] }}{% endif %} ·
+        due {{ detail_split['due_date'] }}
+      </p>
+    </div>
+    <a href="{{ url_for('splits.splits_list') }}" class="btn btn-outline-muted btn-sm">All splits</a>
+  </div>
+
+  <div class="fin-card card-amber">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+      <span class="small fw-semibold tabular-nums">
+        ₹{{ "{:,.2f}".format(friends_settled) }} of ₹{{ "{:,.2f}".format(friends_total) }} settled
+      </span>
+      <span class="status-badge status-active">{{ detail_split['split_type'] }}</span>
+    </div>
+    <div class="loan-slim-progress" aria-label="Settle-up progress">
+      <div class="loan-slim-bar bar-teal" style="width: {{ settle_pct }}%;"></div>
+    </div>
+  </div>
+
+  <div class="fin-card card-amber">
+    <div class="section-head">
+      <h2 class="section-title">Participants &amp; live status</h2>
+    </div>
+    {% for sh in shares %}
+      <div class="list-row">
+        <div class="d-flex align-items-center gap-2">
+          <span class="avatar-circle avatar-{{ sh['user_id'] % 4 }}">{{ sh['user_name'][:2]|upper }}</span>
+          <div>
+            <div class="fw-bold small">{{ sh['user_name'] }}{% if sh['is_payer'] %} (paid){% endif %}</div>
+            <div class="small text-muted tabular-nums">
+              Share ₹{{ "{:,.2f}".format(sh['amount']) }}
+              {% if sh['is_payer'] %}
+                · your share
+              {% elif sh['loan_status'] == 'paid' %}
+                · settled
+              {% elif sh['loan_id'] %}
+                · ₹{{ "{:,.2f}".format(sh['left']) }} left
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          {% if sh['is_payer'] %}
+            <span class="text-muted small">—</span>
+          {% elif sh['loan_status'] %}
+            <span class="status-badge status-{{ sh['loan_status'] }}">{{ sh['loan_status'].replace('_', ' ') }}</span>
+            {% if is_payer_viewing and sh['loan_status'] != 'paid' and sh.get('reminders') %}
+              <button
+                type="button"
+                class="btn btn-soft btn-sm"
+                data-bs-toggle="modal"
+                data-bs-target="#splitRemModal_{{ sh['id'] }}"
+              >
+                Remind
+              </button>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+
+      {% if is_payer_viewing and not sh['is_payer'] and sh['loan_status'] != 'paid' and sh.get('reminders') %}
+        <div class="modal fade" id="splitRemModal_{{ sh['id'] }}" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content fin-modal">
+              <div class="modal-header border-0 pb-1">
+                <h5 class="modal-title fw-bold fs-6">Write a reminder for {{ sh['user_name'] }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body pt-1">
+                <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="Reminder tone">
+                  {% for tone, label in [('gentle', 'Gentle'), ('neutral', 'Neutral'), ('firm', 'Firm (overdue)')] %}
+                    <button
+                      type="button"
+                      class="btn {% if sh['default_tone'] == tone %}btn-teal{% else %}btn-outline-muted{% endif %} js-tone-btn"
+                      data-target="splitRemText_{{ sh['id'] }}"
+                      data-msg="{{ sh['reminders'][tone] }}"
+                    >
+                      {{ label }}
+                    </button>
+                  {% endfor %}
+                </div>
+                <textarea id="splitRemText_{{ sh['id'] }}" class="form-control form-control-sm mb-2" rows="3" readonly>{{ sh['reminders'][sh['default_tone']] }}</textarea>
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                  <span class="small text-muted">Finnovators sends nothing — copy and send it yourself.</span>
+                  <button type="button" class="btn btn-teal btn-sm flex-shrink-0 js-copy-btn" data-target="splitRemText_{{ sh['id'] }}">Copy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <script>
+    (function () {
+      document.querySelectorAll(".js-tone-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = document.getElementById(btn.getAttribute("data-target"));
+          if (target) target.value = btn.getAttribute("data-msg");
+          btn.parentElement.querySelectorAll(".js-tone-btn").forEach(function (b) {
+            b.classList.remove("btn-teal");
+            b.classList.add("btn-outline-muted");
+          });
+          btn.classList.remove("btn-outline-muted");
+          btn.classList.add("btn-teal");
+        });
+      });
+      document.querySelectorAll(".js-copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = document.getElementById(btn.getAttribute("data-target"));
+          if (!target) return;
+          if (navigator.clipboard) navigator.clipboard.writeText(target.value);
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+        });
+      });
+    })();
+  </script>
+{% else %}
+  <div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+      <h1 class="page-title">Split Bills</h1>
+      <p class="page-subtitle mb-0">Divide one bill into real loans in one step.</p>
+    </div>
+    <a href="{{ url_for('splits.split_new') }}" class="btn btn-teal btn-sm">Split a bill</a>
+  </div>
+
+  <div class="fin-card card-amber">
+    {% if splits %}
+      {% for sp in splits %}
+        <a href="{{ url_for('splits.split_detail', split_id=sp['id']) }}" class="list-row text-decoration-none text-reset">
+          <div>
+            <div class="fw-bold small">{{ sp['description'] }}</div>
+            <div class="small text-muted">
+              Paid by {{ sp['payer_name'] }} · Due {{ sp['due_date'] }}
+            </div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold tabular-nums">₹{{ "{:,.2f}".format(sp['total_amount']) }}</div>
+            <span class="status-badge status-active">{{ sp['split_type'] }}</span>
+          </div>
+        </a>
+      {% endfor %}
+    {% else %}
+      <p class="text-muted small mb-0">
+        No split bills yet. <a href="{{ url_for('splits.split_new') }}">Split a bill</a> with your friends.
+      </p>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

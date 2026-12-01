@@ -47,3 +47,60 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 });
+
+
+// PIN confirmation modal for sensitive money actions (.js-pin-form)
+document.addEventListener("DOMContentLoaded", function () {
+  var modalEl = document.getElementById("pinConfirmModal");
+  var modalForm = document.getElementById("pinConfirmForm");
+  var pinInput = document.getElementById("pinConfirmInput");
+  var actionEl = document.getElementById("pinConfirmAction");
+  if (!modalEl || !modalForm || !pinInput || typeof bootstrap === "undefined") return;
+
+  var bsModal = new bootstrap.Modal(modalEl);
+  var pendingForm = null;
+
+  document.querySelectorAll("form.js-pin-form").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      var hiddenPin = form.querySelector('input[name="pin"]');
+      if (hiddenPin && hiddenPin.value.length === 4) {
+        return; // Already populated from modal
+      }
+      event.preventDefault();
+      pendingForm = form;
+      pinInput.value = "";
+      if (actionEl) {
+        actionEl.textContent = form.getAttribute("data-pin-action") || "Confirm this action with your PIN.";
+      }
+      bsModal.show();
+    });
+  });
+
+  modalEl.addEventListener("shown.bs.modal", function () {
+    pinInput.focus();
+  });
+
+  modalForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!pendingForm) return;
+    var hiddenPin = pendingForm.querySelector('input[name="pin"]');
+    if (!hiddenPin) {
+      hiddenPin = document.createElement("input");
+      hiddenPin.type = "hidden";
+      hiddenPin.name = "pin";
+      pendingForm.appendChild(hiddenPin);
+    }
+    hiddenPin.value = pinInput.value.trim();
+    bsModal.hide();
+    HTMLFormElement.prototype.submit.call(pendingForm);
+  });
+
+  // Auto-dismiss flash toasts after 4 seconds
+  document.querySelectorAll(".flash-stack .app-alert").forEach(function (alertEl) {
+    setTimeout(function () {
+      try {
+        bootstrap.Alert.getOrCreateInstance(alertEl).close();
+      } catch (e) {}
+    }, 4000);
+  });
+});

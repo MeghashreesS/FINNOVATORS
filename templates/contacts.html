@@ -1,38 +1,63 @@
-<!-- Package B | Seeded contacts. Registered -> Add, otherwise -> "Invite". -->
 {% extends "base.html" %}
 {% block title %}Contacts{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3">
   <div>
-    <h1 class="page-title">Phone Contacts</h1>
-    <p class="page-subtitle mb-0">Simulated contacts list for quick friend discovery.</p>
+    <h1 class="page-title">Contacts</h1>
+    <p class="page-subtitle mb-0">{{ registered_count }} of {{ total_count }} contacts are on Finnovators</p>
   </div>
-  <a href="{{ url_for('friends.friends_list') }}" class="btn btn-outline-muted btn-sm">Back</a>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('friends.scan') }}" class="btn btn-outline-teal btn-sm">Scan QR</a>
+    <a href="{{ url_for('friends.friends_list') }}" class="btn btn-outline-teal btn-sm">Friends</a>
+  </div>
 </div>
 
 <div class="fin-card">
+  <input
+    type="search"
+    id="contactSearch"
+    class="form-control mb-3"
+    placeholder="Search by name or phone number..."
+    aria-label="Search contacts"
+  >
+  <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter contacts">
+    <button type="button" class="filter-chip active js-contact-filter" data-filter="all">All</button>
+    <button type="button" class="filter-chip js-contact-filter" data-filter="registered">On Finnovators</button>
+    <button type="button" class="filter-chip js-contact-filter" data-filter="unregistered">Not yet</button>
+  </div>
+</div>
+
+<div class="fin-card" id="contactsList">
   {% if contacts %}
     {% for c in contacts %}
-      <div class="list-row">
-        <div>
-          <div class="fw-bold">{{ c['name'] }}</div>
-          <div class="text-muted small">{{ c['phone'] }}</div>
+      <div
+        class="person-row js-contact-row"
+        data-name="{{ c.name|lower }}"
+        data-phone="{{ c.phone }}"
+        data-registered="{{ '1' if c.registered else '0' }}"
+      >
+        <div class="avatar av-{{ loop.index0 % 6 }}">{{ c.name[:1]|upper }}</div>
+        <div class="person-main">
+          <div class="person-name">{{ c.name }}</div>
+          <div class="person-sub">{{ c.phone }}{% if c.registered %} · on Finnovators{% endif %}</div>
         </div>
-        <div>
-          {% if c['registered'] %}
-            {% if c['is_friend'] %}
-              <span class="status-badge status-accepted">Friends</span>
+        <div class="flex-shrink-0">
+          {% if c.registered %}
+            {% if c.is_friend %}
+              <span class="small text-muted">Already a friend</span>
             {% else %}
-              <form method="post" action="{{ url_for('friends.contact_add', user_id=c['user_id']) }}">
-                <button type="submit" class="btn btn-teal btn-sm">Add</button>
+              <form method="post" action="{{ url_for('friends.contact_add', user_id=c.user_id) }}">
+                <button type="submit" class="btn btn-teal btn-sm">Add friend</button>
               </form>
             {% endif %}
           {% else %}
             <button
               type="button"
-              class="btn btn-outline-muted btn-sm"
-              onclick="alert('Demo mode: SMS invites are simulated. Share Finnovators with {{ c['name'] }} ({{ c['phone'] }})!')"
+              class="btn btn-outline-muted btn-sm js-invite-btn"
+              data-bs-toggle="modal"
+              data-bs-target="#inviteModal"
+              data-name="{{ c.name.split()[0] }}"
             >
               Invite
             </button>
@@ -40,8 +65,95 @@
         </div>
       </div>
     {% endfor %}
+    <div class="empty d-none" id="contactsEmptyFilter">
+      <p>No contacts match your search.</p>
+    </div>
   {% else %}
-    <p class="text-muted small mb-0">No contacts found.</p>
+    <div class="empty">
+      <p>No contacts found. <a href="{{ url_for('friends.friends_list') }}">Add a friend by phone</a></p>
+    </div>
   {% endif %}
 </div>
+
+<div class="modal fade" id="inviteModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content fin-card">
+      <div class="modal-header border-0 pb-1">
+        <h5 class="modal-title fw-bold fs-6">Invite to Finnovators</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body pt-1">
+        <p class="small text-muted mb-2">Finnovators sends nothing — copy and send this message yourself:</p>
+        <textarea id="inviteMessageText" class="form-control mb-3" rows="3" readonly></textarea>
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-outline-teal btn-sm" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-teal btn-sm" id="copyInviteBtn">Copy message</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var searchEl = document.getElementById("contactSearch");
+    var filterBtns = document.querySelectorAll(".js-contact-filter");
+    var rows = document.querySelectorAll(".js-contact-row");
+    var emptyEl = document.getElementById("contactsEmptyFilter");
+    var currentFilter = "all";
+
+    function applyFilter() {
+      var q = (searchEl ? searchEl.value : "").trim().toLowerCase();
+      var visible = 0;
+      rows.forEach(function (row) {
+        var name = row.getAttribute("data-name") || "";
+        var phone = row.getAttribute("data-phone") || "";
+        var reg = row.getAttribute("data-registered") === "1";
+        var matchSearch = !q || name.indexOf(q) !== -1 || phone.indexOf(q) !== -1;
+        var matchChip =
+          currentFilter === "all" ||
+          (currentFilter === "registered" && reg) ||
+          (currentFilter === "unregistered" && !reg);
+        if (matchSearch && matchChip) {
+          row.classList.remove("d-none");
+          visible += 1;
+        } else {
+          row.classList.add("d-none");
+        }
+      });
+      if (emptyEl) {
+        emptyEl.classList.toggle("d-none", visible > 0);
+      }
+    }
+
+    if (searchEl) searchEl.addEventListener("input", applyFilter);
+    filterBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        currentFilter = btn.getAttribute("data-filter") || "all";
+        filterBtns.forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        applyFilter();
+      });
+    });
+
+    var inviteText = document.getElementById("inviteMessageText");
+    var copyBtn = document.getElementById("copyInviteBtn");
+    document.querySelectorAll(".js-invite-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var first = btn.getAttribute("data-name") || "there";
+        if (inviteText) {
+          inviteText.value =
+            "Hey " + first + ", I'm using Finnovators to keep track of money between friends — no more forgetting who owes what. Have a look: finnovators.app";
+        }
+      });
+    });
+    if (copyBtn && inviteText) {
+      copyBtn.addEventListener("click", function () {
+        if (navigator.clipboard) navigator.clipboard.writeText(inviteText.value);
+        copyBtn.textContent = "Copied";
+        setTimeout(function () { copyBtn.textContent = "Copy message"; }, 1500);
+      });
+    }
+  })();
+</script>
 {% endblock %}

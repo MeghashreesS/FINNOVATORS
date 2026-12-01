@@ -379,3 +379,72 @@ A package is done when the box below is ticked **and the work is pushed to `main
 5. **Never push code that crashes.** Run `python app.py` and open the page before you push.
 6. Never commit `finnovators.db` — `.gitignore` already blocks `*.db`.
 7. Conflicts are almost always two people editing one file. Check this contract: one of you did not own it.
+
+
+---
+
+## 9. Extensions: bill splitting, family allowance, loan notes
+
+Added alongside the frozen contract above. No existing table, column, route, or function was renamed or altered.
+
+### New tables
+
+```sql
+CREATE TABLE splits (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  payer_id     INTEGER NOT NULL REFERENCES users(id),
+  description  TEXT    NOT NULL,
+  total_amount REAL    NOT NULL,
+  split_type   TEXT    NOT NULL DEFAULT 'equal',   -- 'equal' or 'custom'
+  due_date     TEXT    NOT NULL,
+  created_at   TEXT    NOT NULL
+);
+
+CREATE TABLE split_shares (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  split_id INTEGER NOT NULL REFERENCES splits(id),
+  user_id  INTEGER NOT NULL REFERENCES users(id),
+  amount   REAL    NOT NULL,
+  loan_id  INTEGER REFERENCES loans(id)
+);
+
+CREATE TABLE allowances (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  giver_id     INTEGER NOT NULL REFERENCES users(id),
+  receiver_id  INTEGER NOT NULL REFERENCES users(id),
+  amount       REAL    NOT NULL,
+  day_of_month INTEGER NOT NULL,                   -- 1 to 28
+  label        TEXT    NOT NULL,
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT    NOT NULL
+);
+
+CREATE TABLE loan_notes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  loan_id    INTEGER NOT NULL REFERENCES loans(id),
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  body       TEXT    NOT NULL,
+  created_at TEXT    NOT NULL
+);
+```
+
+### New routes
+
+#### `splits.py` (blueprint `splits`)
+| Method | Path | Function |
+|---|---|---|
+| GET | `/splits` | `splits_list` |
+| GET, POST | `/splits/new` | `split_new` |
+| GET | `/splits/<int:split_id>` | `split_detail` |
+
+#### `family.py` (blueprint `family`)
+| Method | Path | Function |
+|---|---|---|
+| GET, POST | `/family/allowance/new` | `allowance_new` |
+| POST | `/family/allowance/<int:a_id>/stop` | `allowance_stop` |
+| POST | `/family/allowance/<int:a_id>/mark-sent` | `allowance_mark_sent` |
+
+#### `loans.py` (blueprint `loans`)
+| Method | Path | Function |
+|---|---|---|
+| POST | `/loans/<int:loan_id>/note` | `loan_note_add` |
