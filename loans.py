@@ -182,7 +182,7 @@ def loans_list():
 
         borrower_first = item["borrower_name"].split()[0]
         ctx = f" from {item['split_description']}" if item.get("split_description") else ""
-        amt_str = f"₹{left_confirmed:,.2f}"
+        amt_str = f"₹{left_confirmed:,.2f}" if wallet.is_balance_visible() else "₹••••••"
         default_tone = "firm" if days_overdue >= 3 else ("neutral" if days_overdue >= 1 else "gentle")
 
         item["repayments"] = rep_list
@@ -284,27 +284,39 @@ def lend():
                 default_due=default_due,
             )
 
-        if data["amount"] > safe_lend:
-            flash(
-                f"Estimate warning: lending ₹{data['amount']:.2f} is above your "
-                f"estimated safe-to-lend amount of ₹{safe_lend:.2f}. Saved as requested.",
-                "warning",
+        note = request.form.get("note", "").strip()
+        if len(note) > 200:
+            flash("Note must be 200 characters or fewer.", "error")
+            return render_template(
+                "loan_new.html",
+                mode="lend",
+                friends=friends,
+                safe_estimate=safe_lend,
+                form_data=request.form,
+                default_due=default_due,
             )
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        wallet.adjust_balance(uid, -data["amount"], "lend", f"Lent ₹{data['amount']:.2f}", other_user_id=data["friend_id"])
-        wallet.adjust_balance(data["friend_id"], data["amount"], "borrow", f"Borrowed ₹{data['amount']:.2f}", other_user_id=uid)
-        db.execute(
+        wallet.adjust_balance(uid, -data["amount"], "lend", note or f"Lent ₹{data['amount']:.2f}", other_user_id=data["friend_id"])
+        wallet.adjust_balance(data["friend_id"], data["amount"], "borrow", note or f"Borrowed ₹{data['amount']:.2f}", other_user_id=uid)
+        loan_id = db.execute(
             """
             INSERT INTO loans (
-                lender_id, borrower_id, amount, amount_repaid, due_date, status, created_at
+                lender_id, borrower_id, amount, amount_repaid, due_date, status, created_at, note
             )
-            VALUES (?, ?, ?, 0, ?, 'active', ?)
+            VALUES (?, ?, ?, 0, ?, 'active', ?, ?)
             """,
-            (uid, data["friend_id"], data["amount"], data["due_date"], now_str),
+            (uid, data["friend_id"], data["amount"], data["due_date"], now_str, note or None),
         )
-        flash(f"Loan of ₹{data['amount']:.2f} recorded.", "success")
-        return redirect(url_for("loans.loans_list"))
+        friend_row = db.query("SELECT name FROM users WHERE id = ?", (data["friend_id"],), one=True)
+        return render_template(
+            "transfer_done.html",
+            verb="Lent",
+            amount=data["amount"],
+            recipient_name=friend_row["name"] if friend_row else "Friend",
+            kind="loan",
+            record_id=loan_id,
+        )
 
     return render_template(
         "loan_new.html",
@@ -508,22 +520,10 @@ def repay_record(loan_id: int):
         flash("Note must be 200 characters or fewer.", "error")
         return redirect(url_for("loans.loans_list"))
 
-    receipt_filename = None
-    receipt_file = request.files.get("receipt")
-    if receipt_file and receipt_file.filename:
-        ext = os.path.splitext(receipt_file.filename)[1].lower()
-        if ext not in ALLOWED_RECEIPT_EXTS:
-            flash("Invalid receipt file type. Only PNG, JPG, or WEBP images are allowed.", "error")
-            return redirect(url_for("loans.loans_list"))
-        head = receipt_file.stream.read(12)
-        receipt_file.stream.seek(0)
-        if not _is_valid_image_magic(head, ext):
-            flash("Invalid image file. The file contents do not match a valid PNG, JPG, or WEBP image.", "error")
-            return redirect(url_for("loans.loans_list"))
-        receipt_dir = os.path.join(current_app.root_path, "uploads", "receipts")
-        os.makedirs(receipt_dir, exist_ok=True)
-        receipt_filename = secrets.token_hex(16) + ext
-        receipt_file.save(os.path.join(receipt_dir, receipt_filename))
+    receipt_filename, rec_err = wallet.save_receipt(request.files.get("receipt"))
+    if rec_err:
+        flash(rec_err, "error")
+        return redirect(url_for("loans.loans_list"))
 
     today_str = date.today().strftime("%Y-%m-%d")
     db.execute(
@@ -649,3 +649,129 @@ def receipt(rep_id: int):
         abort(403)
     receipt_dir = os.path.join(current_app.root_path, "uploads", "receipts")
     return send_from_directory(receipt_dir, row["receipt_file"])
+
+
+
+@loans_bp.route("/receipts/loan/<int:loan_id>", methods=["GET"])
+@login_required
+def loan_receipt(loan_id: int):
+    uid = current_user_id()
+    row = db.query(
+        "SELECT lender_id, borrower_id, receipt_file FROM loans WHERE id = ?",
+        (loan_id,),
+        one=True,
+    )
+    if row is None or not row["receipt_file"]:
+        abort(404)
+    if uid != row["lender_id"] and uid != row["borrower_id"]:
+        abort(403)
+    receipt_dir = os.path.join(current_app.root_path, "uploads", "receipts")
+    return send_from_directory(receipt_dir, row["receipt_file"])
+
+
+
+@loans_bp.route("/loans/<int:loan_id>/settle", methods=["POST"])
+@login_required
+def loan_settle(loan_id: int):
+    """Part 2: Lender marks a loan as settled in cash (or outside the app)."""
+    from werkzeug.security import check_password_hash
+    from datetime import timedelta
+    uid = current_user_id()
+    loan = db.query(
+        """
+        SELECT l.*, borrower.name AS borrower_name
+        FROM loans l
+        JOIN users borrower ON borrower.id = l.borrower_id
+        WHERE l.id = ?
+        """,
+        (loan_id,),
+        one=True,
+    )
+    if loan is None:
+        abort(404)
+    if loan["lender_id"] != uid:
+        abort(403)
+    if loan["status"] == "paid":
+        flash("This loan is already paid.", "info")
+        return redirect(url_for("loans.loans_list"))
+
+    pin = request.form.get("pin", "").strip()
+    user = db.query(
+        "SELECT id, pin_hash, failed_attempts, locked_until FROM users WHERE id = ?",
+        (uid,),
+        one=True,
+    )
+    now = datetime.now()
+    lock_expired = False
+    if user and user["locked_until"]:
+        locked_dt = datetime.strptime(user["locked_until"], "%Y-%m-%d %H:%M:%S")
+        if now < locked_dt:
+            remaining_sec = int((locked_dt - now).total_seconds()) + 1
+            mins, secs = divmod(remaining_sec, 60)
+            wait_str = f"{mins} minute(s) {secs} second(s)" if mins > 0 else f"{secs} second(s)"
+            flash(f"Account locked after 5 wrong PINs. Try again in {wait_str}.", "error")
+            return redirect(url_for("loans.loans_list"))
+        lock_expired = True
+
+    if not (user and pin.isdigit() and len(pin) == 4 and check_password_hash(user["pin_hash"], pin)):
+        base_attempts = 0 if lock_expired else int((user["failed_attempts"] if user else 0) or 0)
+        attempts = base_attempts + 1
+        if attempts >= 5:
+            locked_until = (now + timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
+            db.execute(
+                "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
+                (attempts, locked_until, uid),
+            )
+            flash("Account locked for 5 minutes after 5 incorrect PIN attempts.", "error")
+        else:
+            db.execute(
+                "UPDATE users SET failed_attempts = ?, locked_until = NULL WHERE id = ?",
+                (attempts, uid),
+            )
+            flash(f"Wrong PIN. {5 - attempts} attempt(s) left before 5-minute lock.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    db.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?", (uid,))
+
+    outstanding = round(max(0.0, loan["amount"] - loan["amount_repaid"]), 2)
+    try:
+        amt = round(float(request.form.get("amount", "").strip()), 2)
+    except (TypeError, ValueError):
+        flash("Please enter a valid amount.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    if amt <= 0 or amt > outstanding:
+        flash(f"Amount must be above ₹0 and at most ₹{outstanding:,.2f}.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    note = request.form.get("note", "").strip()
+    if len(note) > 200:
+        flash("Note must be 200 characters or fewer.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    if amt > wallet.get_balance(loan["borrower_id"]):
+        flash("That would leave the borrower's balance below ₹0.", "error")
+        return redirect(url_for("loans.loans_list"))
+
+    today_str = date.today().strftime("%Y-%m-%d")
+    new_repaid = round(loan["amount_repaid"] + amt, 2)
+    new_status = "paid" if new_repaid >= round(loan["amount"], 2) else "partly_paid"
+    if new_status == "paid":
+        new_repaid = round(loan["amount"], 2)
+
+    wallet.adjust_balance(uid, amt, "repay_in", note or f"Settled in cash from {loan['borrower_name']}", other_user_id=loan["borrower_id"])
+    wallet.adjust_balance(loan["borrower_id"], -amt, "repay", note or "Settled in cash", other_user_id=uid)
+
+    db.execute(
+        """
+        INSERT INTO repayments (loan_id, amount, date, confirmed, note, method)
+        VALUES (?, ?, ?, 1, ?, 'cash')
+        """,
+        (loan_id, amt, today_str, note or None),
+    )
+    db.execute(
+        "UPDATE loans SET amount_repaid = ?, status = ? WHERE id = ?",
+        (new_repaid, new_status, loan_id),
+    )
+    flash(f"Settled. ₹{amt:,.2f} from {loan['borrower_name']} recorded as received in cash.", "success")
+    return redirect(url_for("loans.loans_list"))

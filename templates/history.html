@@ -31,10 +31,15 @@
         </div>
         <div class="text-end flex-shrink-0">
           <div class="fw-bold tabular-nums {% if ev['direction'] == 'in' %}text-teal{% else %}text-amber{% endif %}">
-            {% if ev['direction'] == 'in' %}+{% else %}&#8722;{% endif %} ₹{{ "{:,.2f}".format(ev['amount']) }}
+            {% if ev['direction'] == 'in' %}+{% else %}&#8722;{% endif %} {{ money(ev['amount']) }}
           </div>
           {% if ev['url'] %}
             <a href="{{ ev['url'] }}" class="small text-decoration-none fw-semibold v-in">{{ ev['url_label'] }}</a>
+          {% endif %}
+          {% if ev.get('receipt_url') %}
+            <a href="#" class="receipt-thumb ms-1" data-bs-toggle="modal" data-bs-target="#receiptModal" data-src="{{ ev['receipt_url'] }}">
+              <img src="{{ ev['receipt_url'] }}" width="44" height="44" loading="lazy" alt="Payment proof" class="rounded">
+            </a>
           {% endif %}
         </div>
       </div>

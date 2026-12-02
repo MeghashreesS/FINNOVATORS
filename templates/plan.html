@@ -26,7 +26,7 @@
         <select class="form-select" id="loan_id" name="loan_id" required>
           {% for loan in proposable_loans %}
             <option value="{{ loan['id'] }}">
-              To {{ loan['lender_name'] }} — ₹{{ "%.2f"|format(loan['left']) }} left (due {{ loan['due_date'] }})
+              To {{ loan['lender_name'] }} — {{ money(loan['left']) }} left (due {{ loan['due_date'] }})
             </option>
           {% endfor %}
         </select>
@@ -73,7 +73,7 @@
     <div>
       <div class="fw-bold">{{ p['borrower_name'] }} proposes instalment</div>
       <div class="small text-muted">
-        Pay ₹{{ "%.2f"|format(p['amount_now']) }} now, rest by <strong>{{ p['rest_due_date'] }}</strong>
+        Pay {{ money(p['amount_now']) }} now, rest by <strong>{{ p['rest_due_date'] }}</strong>
         (currently due {{ p['current_due_date'] }})
       </div>
     </div>
@@ -103,7 +103,7 @@
     <div>
       <div class="fw-bold">To {{ p['lender_name'] }}</div>
       <div class="small text-muted">
-        Pay ₹{{ "%.2f"|format(p['amount_now']) }} now, rest by {{ p['rest_due_date'] }}
+        Pay {{ money(p['amount_now']) }} now, rest by {{ p['rest_due_date'] }}
       </div>
     </div>
     <span class="status-badge status-{{ p['status'] }}">{{ p['status'] }}</span>

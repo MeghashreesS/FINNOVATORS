@@ -16,8 +16,10 @@ profile_bp = Blueprint("profile", __name__)
 def profile():
     uid = current_user_id()
     user = current_user()
-    balance = wallet.get_balance(uid)
+    balance_display, balance_visible, balance_seconds_left = wallet.balance_display_for(uid)
     summary = finance.summary(uid)
+    cash_left_display = f"{summary['cash_left']:,.2f}" if balance_visible else "••••••"
+    cash_left_explain = finance.cash_left_explanation(uid) if balance_visible else ""
 
     friends_count = int(
         db.query("SELECT COUNT(*) AS cnt FROM friends WHERE user_id = ?", (uid,), one=True)["cnt"]
@@ -41,7 +43,12 @@ def profile():
     return render_template(
         "profile.html",
         user=user,
-        balance=balance,
+        balance=wallet.get_balance(uid),
+        balance_display=balance_display,
+        cash_left_display=cash_left_display,
+        cash_left_explain=cash_left_explain,
+        balance_visible=balance_visible,
+        balance_seconds_left=balance_seconds_left,
         summary=summary,
         friends_count=friends_count,
         active_loans_count=active_loans_count,

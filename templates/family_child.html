@@ -18,19 +18,19 @@
 <div class="metric-grid">
   <div class="metric-card">
     <div class="metric-label">Spent this month <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value">₹{{ "%.2f"|format(summary['spent']) }}</div>
+    <div class="metric-value">{{ money(summary['spent']) }}</div>
   </div>
   <div class="metric-card">
     <div class="metric-label">Total owed <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value">₹{{ "%.2f"|format(summary['owed']) }}</div>
+    <div class="metric-value">{{ money(summary['owed']) }}</div>
   </div>
   <div class="metric-card">
     <div class="metric-label">Total lent <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value v-in">₹{{ "%.2f"|format(summary['lent']) }}</div>
+    <div class="metric-value v-in">{{ money(summary['lent']) }}</div>
   </div>
   <div class="metric-card">
     <div class="metric-label">Safe cash left <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
+    <div class="metric-value">{{ money(summary['cash_left']) }}</div>
   </div>
 </div>
 
@@ -40,9 +40,9 @@
   {% for alert in overdue_alerts %}
     <div class="small fw-semibold mb-1 v-over">
       {% if alert['role'] == 'borrower' %}
-        Owes ₹{{ "%.2f"|format(alert['amount']) }} to {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
+        Owes {{ money(alert['amount']) }} to {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
       {% else %}
-        ₹{{ "%.2f"|format(alert['amount']) }} from {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
+        {{ money(alert['amount']) }} from {{ alert['other_name'] }} — overdue by {{ alert['days'] }} day(s) (due {{ alert['due_date'] }})
       {% endif %}
     </div>
   {% endfor %}
@@ -70,7 +70,7 @@
           </div>
         </div>
         <div class="text-end">
-          <div class="fw-bold">₹{{ "%.2f"|format(loan['left']) }} left</div>
+          <div class="fw-bold">{{ money(loan['left']) }} left</div>
           <span class="status-badge status-{{ loan['status'] }}">{{ loan['status'].replace('_', ' ') }}</span>
         </div>
       </div>

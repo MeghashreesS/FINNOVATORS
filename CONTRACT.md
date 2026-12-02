@@ -258,7 +258,8 @@ All amounts are floats rounded to 2 decimals. No route logic, no printing, pure 
 month_expenses(user_id) -> float           # current calendar month only
 amount_owed(user_id) -> float              # what this user still owes others
 amount_lent(user_id) -> float              # what others still owe this user
-cash_left(user_id) -> float                # income - month_expenses - emergency_reserve
+budget_headroom(user_id) -> float          # monthly_income - month_expenses - emergency_reserve
+cash_left(user_id) -> float                # max(0, min(balance - emergency_reserve, budget_headroom)) -- safe cash left can never exceed money actually held
 safe_to_repay(user_id) -> float            # min(amount_owed, max(0, cash_left))
 safe_to_spend_or_lend(user_id) -> float    # max(0, cash_left - amount_owed)
 

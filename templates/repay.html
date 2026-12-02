@@ -18,18 +18,18 @@
 <div class="metric-grid">
   <div class="metric-card">
     <div class="metric-label">Safe cash left <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value v-in">₹{{ "%.2f"|format(summary['cash_left']) }}</div>
+    <div class="metric-value v-in">{{ money(summary['cash_left']) }}</div>
   </div>
   <div class="metric-card">
     <div class="metric-label">Safe to repay <span class="estimate-tag">estimate</span></div>
-    <div class="metric-value tabular-nums">₹{{ "%.2f"|format(summary['safe_to_repay']) }}</div>
+    <div class="metric-value tabular-nums">{{ money(summary['safe_to_repay']) }}</div>
     <div class="metric-note tabular-nums">
       {% if summary['owed'] <= 0 %}
-        You currently owe ₹0.00. Cash left: ₹{{ "%.2f"|format(summary['cash_left']) }}.
+        You currently owe ₹0.00. Cash left: {{ money(summary['cash_left']) }}.
       {% elif summary['safe_to_repay'] >= summary['owed'] %}
-        That is everything you owe (₹{{ "%.2f"|format(summary['owed']) }}). Cash left: ₹{{ "%.2f"|format(summary['cash_left']) }}.
+        That is everything you owe ({{ money(summary['owed']) }}). Cash left: {{ money(summary['cash_left']) }}.
       {% else %}
-        Your cash left is ₹{{ "%.2f"|format(summary['cash_left']) }}, so that is as much as you can repay without touching your reserve. You owe ₹{{ "%.2f"|format(summary['owed']) }} in total.
+        Your cash left is {{ money(summary['cash_left']) }}, so that is as much as you can repay without touching your reserve. You owe {{ money(summary['owed']) }} in total.
       {% endif %}
     </div>
   </div>
@@ -71,20 +71,20 @@
 
   <div class="list-row">
     <span class="small text-muted">Amount checked <span class="estimate-tag">estimate</span></span>
-    <span class="fw-bold">₹{{ "%.2f"|format(checked_amount) }}</span>
+    <span class="fw-bold">{{ money(checked_amount) }}</span>
   </div>
   <div class="list-row">
     <span class="small text-muted">Safe to repay right now <span class="estimate-tag">estimate</span></span>
-    <span class="fw-bold">₹{{ "%.2f"|format(result['safe_to_repay']) }}</span>
+    <span class="fw-bold">{{ money(result['safe_to_repay']) }}</span>
   </div>
   <div class="list-row">
     <span class="small text-muted">Cash left before repayment <span class="estimate-tag">estimate</span></span>
-    <span class="fw-bold">₹{{ "%.2f"|format(summary['cash_left']) }}</span>
+    <span class="fw-bold">{{ money(summary['cash_left']) }}</span>
   </div>
   {% if result['shortfall'] > 0 %}
   <div class="list-row">
     <span class="small text-muted">Estimated shortfall</span>
-    <span class="fw-bold text-danger">₹{{ "%.2f"|format(result['shortfall']) }}</span>
+    <span class="fw-bold text-danger">{{ money(result['shortfall']) }}</span>
   </div>
   {% endif %}
 </div>

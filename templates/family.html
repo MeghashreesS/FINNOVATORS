@@ -154,7 +154,7 @@
     {% for a in active_allowances %}
       <div class="list-row">
         <div>
-          <div class="fw-bold small">{{ a['label'] }} · ₹{{ "%.2f"|format(a['amount']) }}</div>
+          <div class="fw-bold small">{{ a['label'] }} · {{ money(a['amount']) }}</div>
           <div class="small text-muted">
             {% if a['giver_id'] == uid %}
               To {{ a['receiver_name'] }}
@@ -188,7 +188,7 @@
       {% for rem in private_reminders %}
         <div class="list-row">
           <div>
-            <div class="fw-bold small">{{ rem['person_name'] }} · ₹{{ "{:,.2f}".format(rem['amount']) }}</div>
+            <div class="fw-bold small">{{ rem['person_name'] }} · {{ money(rem['amount']) }}</div>
             <div class="small text-muted">
               {{ rem['person_phone'] }} · Day {{ rem['day_of_month'] }} · Private (nothing shared)
             </div>

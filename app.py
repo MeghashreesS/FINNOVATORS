@@ -7,6 +7,7 @@
 #
 # The whole project must start with:  python app.py
 
+import time
 from flask import Flask, flash, redirect, render_template_string, session, url_for
 from auth import auth_bp, current_user, current_user_id
 import db
@@ -18,7 +19,7 @@ from loans import loans_bp
 from money import money_bp
 from profile import profile_bp
 from splits import splits_bp
-from wallet import wallet_bp
+from wallet import format_money, wallet_bp
 
 
 def create_app() -> Flask:
@@ -42,9 +43,15 @@ def create_app() -> Flask:
     @app.context_processor
     def inject_pending_items():
         uid = current_user_id()
+        visible = bool(session.get("amounts_visible", False))
+        base_ctx = {
+            "current_user": current_user,
+            "money_visible": visible,
+            "money": lambda v: format_money(v, visible),
+        }
         if uid is None:
-            return {"pending_items": None, "current_user": current_user}
-        return {"pending_items": pending_items(uid), "current_user": current_user}
+            return {**base_ctx, "pending_items": None}
+        return {**base_ctx, "pending_items": pending_items(uid)}
 
     @app.errorhandler(413)
     def file_too_large(err):

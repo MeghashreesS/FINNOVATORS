@@ -51,7 +51,7 @@
         <div class="person-sub">{{ e.label }}</div>
       </div>
       <div class="person-amt">
-        <div class="a {{ 'v-in' if e.direction == 'in' else 'v-out' }}">₹{{ '%.2f'|format(e.amount) }}</div>
+        <div class="a {{ 'v-in' if e.direction == 'in' else 'v-out' }}">{{ money(e.amount) }}</div>
         <div class="s">{{ 'you receive' if e.direction == 'in' else 'you pay' }}</div>
       </div>
     </div>
@@ -68,18 +68,18 @@
   <div class="stat-list">
     <div class="stat-row">
       <span>Starting cash left</span>
-      <span>₹{{ '%.2f'|format(walk_data['starting_cash']) }}</span>
+      <span>{{ money(walk_data['starting_cash']) }}</span>
     </div>
     <div class="stat-row">
       <span>Emergency reserve</span>
-      <span>₹{{ '%.2f'|format(walk_data['reserve']) }}</span>
+      <span>{{ money(walk_data['reserve']) }}</span>
     </div>
   </div>
   {% if walk_data['danger_days'] %}
     <div class="mt-2">
       {% for dd in walk_data['danger_days'] %}
         <p class="v-over small fw-semibold mb-1">
-          Danger day {{ dd['date'] }}: projected ₹{{ '%.2f'|format(dd['projected_cash']) }} (shortfall ₹{{ '%.2f'|format(dd['shortfall']) }})
+          Danger day {{ dd['date'] }}: projected {{ money(dd['projected_cash']) }} (shortfall {{ money(dd['shortfall']) }})
         </p>
       {% endfor %}
     </div>

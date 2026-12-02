@@ -14,9 +14,21 @@
 <div class="fin-card">
   <div class="stat-row">
     <span class="text-muted">Account balance <span class="demo-tag">DEMO</span></span>
-    <span class="fw-bold tabular-nums">₹{{ "{:,.2f}".format(balance) }}</span>
+    <span class="d-flex align-items-center gap-2">
+      <span class="fw-bold tabular-nums">{{ money(balance) }}</span>
+      {% if balance_visible %}
+        <form method="post" action="{{ url_for('wallet.balance_hide') }}">
+          <button type="submit" class="btn btn-outline-teal btn-sm">Hide</button>
+        </form>
+      {% else %}
+        <button type="button" class="btn btn-outline-teal btn-sm" data-bs-toggle="modal" data-bs-target="#revealBalanceModal">Show</button>
+      {% endif %}
+    </span>
   </div>
 </div>
+{% if balance_visible and balance_seconds_left > 0 %}
+  <script>setTimeout(function () { window.location.reload(); }, {{ balance_seconds_left * 1000 }});</script>
+{% endif %}
 
 {% if not friends %}
   <div class="fin-card">
@@ -44,7 +56,7 @@
 
     <div class="mb-3">
       <label class="form-label" for="note">Note (optional)</label>
-      <input type="text" class="form-control" id="note" name="note" maxlength="120" placeholder="e.g. Coffee">
+      <input type="text" class="form-control" id="note" name="note" maxlength="200" placeholder="e.g. Coffee">
     </div>
 
     <div class="mb-3">

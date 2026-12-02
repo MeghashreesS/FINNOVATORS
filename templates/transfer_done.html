@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Transfer Saved{% endblock %}
+
+{% block content %}
+<div class="fin-card text-center">
+  <div class="fw-bold fs-5 mb-2">
+    ✓ {{ verb }} {{ money(amount) }} to {{ recipient_name }}
+  </div>
+  <p class="small text-muted mb-3">
+    Paid by UPI or cash? Attach the receipt so {{ recipient_name.split()[0] }} can see proof.
+  </p>
+  <div class="d-flex gap-2 justify-content-center">
+    <a href="{{ url_for('wallet.receipt_add', kind=kind, record_id=record_id) }}" class="btn btn-teal">Attach receipt</a>
+    <a href="{{ url_for('home.home') }}" class="btn btn-outline-teal">Skip</a>
+  </div>
+</div>
+{% endblock %}

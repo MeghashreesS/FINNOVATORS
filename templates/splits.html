@@ -8,7 +8,7 @@
     <div>
       <h1 class="page-title">{{ detail_split['description'] }}</h1>
       <p class="page-subtitle mb-0 tabular-nums">
-        ₹{{ "{:,.2f}".format(detail_split['total_amount']) }} ·
+        {{ money(detail_split['total_amount']) }} ·
         {% if is_payer_viewing %}you paid{% else %}paid by {{ detail_split['payer_name'] }}{% endif %} ·
         due {{ detail_split['due_date'] }}
       </p>
@@ -19,7 +19,7 @@
   <div class="fin-card card-amber">
     <div class="d-flex justify-content-between align-items-center mb-1">
       <span class="small fw-semibold tabular-nums">
-        ₹{{ "{:,.2f}".format(friends_settled) }} of ₹{{ "{:,.2f}".format(friends_total) }} settled
+        {{ money(friends_settled) }} of {{ money(friends_total) }} settled
       </span>
       <span class="status-badge status-active">{{ detail_split['split_type'] }}</span>
     </div>
@@ -39,13 +39,13 @@
           <div>
             <div class="fw-bold small">{{ sh['user_name'] }}{% if sh['is_payer'] %} (paid){% endif %}</div>
             <div class="small text-muted tabular-nums">
-              Share ₹{{ "{:,.2f}".format(sh['amount']) }}
+              Share {{ money(sh['amount']) }}
               {% if sh['is_payer'] %}
                 · your share
               {% elif sh['loan_status'] == 'paid' %}
                 · settled
               {% elif sh['loan_id'] %}
-                · ₹{{ "{:,.2f}".format(sh['left']) }} left
+                · {{ money(sh['left']) }} left
               {% endif %}
             </div>
           </div>
@@ -148,7 +148,7 @@
             </div>
           </div>
           <div class="text-end">
-            <div class="fw-bold tabular-nums">₹{{ "{:,.2f}".format(sp['total_amount']) }}</div>
+            <div class="fw-bold tabular-nums">{{ money(sp['total_amount']) }}</div>
             <span class="status-badge status-active">{{ sp['split_type'] }}</span>
           </div>
         </a>

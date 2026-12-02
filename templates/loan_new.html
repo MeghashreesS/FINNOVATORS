@@ -20,10 +20,10 @@
 
 <div class="notice-banner mb-3">
   {% if mode == 'lend' %}
-    Estimated safe to spend or lend: <strong>₹{{ "%.2f"|format(safe_estimate) }}</strong>
+    Estimated safe to spend or lend: <strong>{{ money(safe_estimate) }}</strong>
     <span class="estimate-tag ms-1">estimate</span>
   {% else %}
-    Estimated safe capacity before reserve: <strong>₹{{ "%.2f"|format(safe_estimate) }}</strong>
+    Estimated safe capacity before reserve: <strong>{{ money(safe_estimate) }}</strong>
     <span class="estimate-tag ms-1">estimate</span>
   {% endif %}
 </div>
@@ -73,6 +73,13 @@
         required
       >
     </div>
+
+    {% if mode == 'lend' %}
+    <div class="mb-3">
+      <label class="form-label" for="note">Note (optional)</label>
+      <input type="text" class="form-control" id="note" name="note" maxlength="200" placeholder="e.g. Sent via GPay">
+    </div>
+    {% endif %}
 
     <button type="submit" class="btn {% if mode == 'lend' %}btn-teal{% else %}btn-amber{% endif %} w-100">
       {% if mode == 'lend' %}Save loan{% else %}Send borrow request{% endif %}

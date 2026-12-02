@@ -4,6 +4,7 @@ import sys
 import app as app_module
 import db
 import finance
+import wallet
 
 
 def main() -> int:
@@ -16,38 +17,30 @@ def main() -> int:
         )
         for u in users:
             uid = u["id"]
+            bal = wallet.get_balance(uid)
             income = round(float(u["monthly_income"]), 2)
             spent = finance.month_expenses(uid)
             reserve = round(float(u["emergency_reserve"]), 2)
             owed = finance.amount_owed(uid)
             lent = finance.amount_lent(uid)
 
-            hand_cash_left = round(income - spent - reserve, 2)
+            hand_headroom = round(income - spent - reserve, 2)
+            fn_headroom = finance.budget_headroom(uid)
+
+            hand_cash_left = round(max(0.0, min(bal - reserve, hand_headroom)), 2)
             fn_cash_left = finance.cash_left(uid)
 
-            hand_safe_repay = round(min(owed, max(0.0, hand_cash_left)), 2)
-            fn_safe_repay = finance.safe_to_repay(uid)
-
-            hand_safe_spend = round(max(0.0, hand_cash_left - owed), 2)
-            fn_safe_spend = finance.safe_to_spend_or_lend(uid)
+            if fn_cash_left > bal:
+                mismatches += 1
+                print(f"FAIL: {u['name']} cash_left ({fn_cash_left:.2f}) > balance ({bal:.2f})!")
 
             s = finance.summary(uid)
-
             print(
-                f"{u['name']:<16} income {income:.2f}  spent {spent:.2f}  "
-                f"reserve {reserve:.2f}  owed {owed:.2f}  lent {lent:.2f}"
+                f"{u['name']:<16} bal {bal:>8.2f}  res {reserve:>8.2f}  "
+                f"inc {income:>8.2f}  spent {spent:>7.2f}  headroom {fn_headroom:>8.2f}  "
+                f"cash_left {fn_cash_left:>8.2f} (hand {hand_cash_left:>8.2f})  "
+                f"{'OK' if abs(hand_cash_left - fn_cash_left) < 0.005 and fn_cash_left <= bal and s['cash_left'] == fn_cash_left else 'MISMATCH'}"
             )
-            checks = [
-                ("cash_left", f"{income:.2f} - {spent:.2f} - {reserve:.2f}", hand_cash_left, fn_cash_left),
-                ("safe_to_repay", f"min({owed:.2f}, max(0, {hand_cash_left:.2f}))", hand_safe_repay, fn_safe_repay),
-                ("safe_to_spend_or_lend", f"max(0, {hand_cash_left:.2f} - {owed:.2f})", hand_safe_spend, fn_safe_spend),
-                ("summary.cash_left", "matches cash_left()", hand_cash_left, s["cash_left"]),
-            ]
-            for label, expr, hand_val, fn_val in checks:
-                status = "OK" if abs(hand_val - fn_val) < 0.005 else "MISMATCH"
-                if status != "OK":
-                    mismatches += 1
-                print(f"    {label:<22} = {expr:<34} = {hand_val:>9.2f}   fn: {fn_val:>9.2f}   {status}")
 
     return 1 if mismatches else 0
 

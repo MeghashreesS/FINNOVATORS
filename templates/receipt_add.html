@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Attach Receipt{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="page-title">Attach Receipt</h1>
+    <p class="page-subtitle mb-0">Upload a screenshot of your UPI or payment proof (PNG, JPG, WEBP, max 5 MB).</p>
+  </div>
+  <a href="{{ url_for('home.home') }}" class="btn btn-outline-teal btn-sm">Skip</a>
+</div>
+
+<form method="post" action="{{ url_for('wallet.receipt_add', kind=kind, record_id=record_id) }}" enctype="multipart/form-data" class="fin-card">
+  <div class="mb-3">
+    <label class="form-label" for="receipt_file">Receipt image</label>
+    <input type="file" name="receipt" id="receipt_file" accept="image/png,image/jpeg,image/webp" class="form-control" required>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-teal flex-fill">Upload receipt</button>
+    <a href="{{ url_for('home.home') }}" class="btn btn-outline-teal">Cancel</a>
+  </div>
+</form>
+{% endblock %}

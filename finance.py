@@ -18,6 +18,7 @@
 
 from datetime import date
 import db
+import wallet
 
 
 def _r(value: float) -> float:
@@ -82,11 +83,32 @@ def amount_lent(user_id: int) -> float:
     return _r(row["total"] if row else 0.0)
 
 
+def budget_headroom(user_id: int) -> float:
+    """What is left of this month's income after spending and the reserve."""
+    p = _user_profile(user_id)
+    return _r(p["monthly_income"] - month_expenses(user_id) - p["emergency_reserve"])
+
+
 def cash_left(user_id: int) -> float:
-    """income - month_expenses - emergency_reserve (savings are never subtracted)."""
-    profile = _user_profile(user_id)
+    """Safe to spend now: never more than you actually hold, minus your reserve,
+    and never more than this month's budget allows."""
+    p = _user_profile(user_id)
+    in_account = _r(wallet.get_balance(user_id) - p["emergency_reserve"])
+    return _r(max(0.0, min(in_account, budget_headroom(user_id))))
+
+
+def cash_left_explanation(user_id: int) -> str:
+    """One-line explanation of which limit (account balance or monthly budget) capped cash_left."""
+    p = _user_profile(user_id)
+    bal = _r(wallet.get_balance(user_id))
+    res = p["emergency_reserve"]
+    inc = p["monthly_income"]
     spent = month_expenses(user_id)
-    return _r(profile["monthly_income"] - spent - profile["emergency_reserve"])
+    in_account = _r(bal - res)
+    headroom = _r(inc - spent - res)
+    if in_account <= headroom:
+        return f"Limited by your balance of ₹{bal:,.2f} minus your ₹{res:,.2f} reserve."
+    return f"Limited by this month's budget: ₹{inc:,.2f} income − ₹{spent:,.2f} spent − ₹{res:,.2f} reserve."
 
 
 def safe_to_repay(user_id: int) -> float:
@@ -158,7 +180,7 @@ def summary(user_id: int) -> dict:
     """Return all 9 financial summary figures rounded to 2 decimals."""
     profile = _user_profile(user_id)
     spent = month_expenses(user_id)
-    left = _r(profile["monthly_income"] - spent - profile["emergency_reserve"])
+    left = cash_left(user_id)
     owed = amount_owed(user_id)
     lent = amount_lent(user_id)
     return {

@@ -62,6 +62,10 @@ def pending_items(user_id: int) -> dict:
         + overdue_loans
         + family_requests
         + allowances_due
+        + len(db.query(
+            "SELECT r.id FROM repayments r JOIN loans l ON l.id = r.loan_id WHERE l.borrower_id = ? AND r.confirmed = 1 AND r.method = 'cash'",
+            (user_id,),
+        ))
     )
 
     return {
@@ -254,6 +258,54 @@ def _attention_items(user_id: int) -> list[dict]:
                 "url": url_for("family.family"),
             })
 
+    cash_settled = db.query(
+        """
+        SELECT r.amount, r.date, u.name AS lender_name
+        FROM repayments r
+        JOIN loans l ON l.id = r.loan_id
+        JOIN users u ON u.id = l.lender_id
+        WHERE l.borrower_id = ? AND r.confirmed = 1 AND r.method = 'cash'
+        ORDER BY r.id DESC
+        LIMIT 3
+        """,
+        (user_id,),
+    )
+    for cs in cash_settled:
+        try:
+            d_lbl = datetime.strptime(cs["date"], "%Y-%m-%d").strftime("%d %b").lstrip("0")
+        except ValueError:
+            d_lbl = cs["date"]
+        amt_txt = f"₹{cs['amount']:,.2f}" if wallet.is_balance_visible() else "₹••••••"
+        items.append({
+            "kind": "cash_settled",
+            "text": f"{cs['lender_name']} marked {amt_txt} as settled in cash · {d_lbl}",
+            "url": url_for("home.history"),
+        })
+
+    recent_txs = db.query(
+        """
+        SELECT t.id, t.from_user_id, t.amount, t.note, t.created_at, t.receipt_file,
+               u.name AS other_name
+        FROM transactions t
+        JOIN users u ON u.id = t.from_user_id
+        WHERE t.to_user_id = ? AND t.direction = 'in' AND t.receipt_file IS NOT NULL
+        ORDER BY t.id DESC
+        LIMIT 3
+        """,
+        (user_id,),
+    )
+    for tx in recent_txs:
+        amt_txt = f"₹{tx['amount']:,.2f}" if wallet.is_balance_visible() else "₹••••••"
+        items.append({
+            "kind": "tx_received",
+            "other_id": tx["from_user_id"],
+            "other_name": tx["other_name"],
+            "text": f"{tx['other_name']} sent you {amt_txt}",
+            "sub": tx["note"] or tx["created_at"][:10],
+            "url": url_for("home.history"),
+            "receipt_url": url_for("wallet.tx_receipt", tx_id=tx["id"]),
+        })
+
     return items
 
 
@@ -324,11 +376,18 @@ def home():
     fc_row = db.query("SELECT COUNT(*) AS cnt FROM friends WHERE user_id = ?", (uid,), one=True)
     friend_count = int(fc_row["cnt"]) if fc_row else 0
 
+    balance_display, balance_visible, balance_seconds_left = wallet.balance_display_for(uid)
+    cash_left_display = f"{summary['cash_left']:,.2f}" if balance_visible else "••••••"
+    cash_left_explain = finance.cash_left_explanation(uid) if balance_visible else ""
+
     return render_template(
         "home.html",
         user=user,
         summary=summary,
         balance=wallet.get_balance(uid),
+        cash_left_explain=finance.cash_left_explanation(uid) if balance_visible else "",
+        balance_visible=balance_visible,
+        balance_seconds_left=balance_seconds_left,
         attention_items=attention_items,
         active_parents=active_parents,
         recent_loans=recent_loans,
@@ -358,7 +417,7 @@ def history():
     # 1. Loans given & received
     loan_rows = db.query(
         """
-        SELECT l.id, l.lender_id, l.borrower_id, l.amount, l.created_at,
+        SELECT l.id, l.lender_id, l.borrower_id, l.amount, l.created_at, l.receipt_file,
                lender.name AS lender_name, borrower.name AS borrower_name
         FROM loans l
         JOIN users lender ON lender.id = l.lender_id
@@ -379,6 +438,7 @@ def history():
                 "description": f"You lent {l['borrower_name']}",
                 "url": url_for("loans.loans_list"),
                 "url_label": "View loan",
+                "receipt_url": url_for("loans.loan_receipt", loan_id=l["id"]) if l["receipt_file"] else None,
             })
         else:
             events.append({
@@ -391,12 +451,13 @@ def history():
                 "description": f"{l['lender_name']} lent you",
                 "url": url_for("loans.loans_list"),
                 "url_label": "View loan",
+                "receipt_url": url_for("loans.loan_receipt", loan_id=l["id"]) if l["receipt_file"] else None,
             })
 
     # 2. Repayments
     rep_rows = db.query(
         """
-        SELECT r.id, r.loan_id, r.amount, r.date, r.confirmed,
+        SELECT r.id, r.loan_id, r.amount, r.date, r.confirmed, r.method, r.receipt_file,
                l.lender_id, l.borrower_id,
                lender.name AS lender_name, borrower.name AS borrower_name
         FROM repayments r
@@ -417,9 +478,14 @@ def history():
                 "category": "repayments",
                 "direction": "out",
                 "amount": round(float(r["amount"]), 2),
-                "description": f"You repaid {r['lender_name']} ({status_txt})",
+                "description": (
+                    f"{r['lender_name']} marked {wallet.format_money(r['amount'], wallet.is_balance_visible())} as settled in cash"
+                    if r["method"] == "cash"
+                    else f"You repaid {r['lender_name']} ({status_txt})"
+                ),
                 "url": url_for("loans.loans_list"),
                 "url_label": "View loan",
+                "receipt_url": url_for("loans.receipt", rep_id=r["id"]) if r["receipt_file"] else None,
             })
         else:
             events.append({
@@ -429,9 +495,14 @@ def history():
                 "category": "repayments",
                 "direction": "in",
                 "amount": round(float(r["amount"]), 2),
-                "description": f"{r['borrower_name']} repaid you ({status_txt})",
+                "description": (
+                    f"You marked {wallet.format_money(r['amount'], wallet.is_balance_visible())} from {r['borrower_name']} as settled in cash"
+                    if r["method"] == "cash"
+                    else f"{r['borrower_name']} repaid you ({status_txt})"
+                ),
                 "url": url_for("loans.loans_list"),
                 "url_label": "View loan",
+                "receipt_url": url_for("loans.receipt", rep_id=r["id"]) if r["receipt_file"] else None,
             })
 
     # 3. Simulated & external payments + allowances marked sent
@@ -475,6 +546,7 @@ def history():
                 "description": f"Paid {t['to_name']} (demo)",
                 "url": url_for("friends.friends_list"),
                 "url_label": "Friends",
+                "receipt_url": url_for("wallet.tx_receipt", tx_id=t["id"]) if t["receipt_file"] else None,
             })
         else:
             events.append({
@@ -487,6 +559,7 @@ def history():
                 "description": f"Received from {t['from_name']} (demo)",
                 "url": url_for("friends.friends_list"),
                 "url_label": "Friends",
+                "receipt_url": url_for("wallet.tx_receipt", tx_id=t["id"]) if t["receipt_file"] else None,
             })
 
     # 4. Splits

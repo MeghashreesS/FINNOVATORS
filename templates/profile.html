@@ -19,12 +19,29 @@
   <div class="stat-list">
     <div class="stat-row">
       <span>Account balance <span class="demo-tag">DEMO</span></span>
-      <span class="v-in">₹{{ "{:,.2f}".format(balance) }}</span>
+      <span class="d-flex align-items-center gap-2">
+        <span class="v-in">{{ money(balance) }}</span>
+        {% if balance_visible %}
+          <form method="post" action="{{ url_for('wallet.balance_hide') }}">
+            <button type="submit" class="btn btn-outline-teal btn-sm">Hide</button>
+          </form>
+        {% else %}
+          <button type="button" class="btn btn-outline-teal btn-sm" data-bs-toggle="modal" data-bs-target="#revealBalanceModal">Show</button>
+        {% endif %}
+      </span>
     </div>
+    {% if balance_visible and balance_seconds_left > 0 %}
+      <script>setTimeout(function () { window.location.reload(); }, {{ balance_seconds_left * 1000 }});</script>
+    {% endif %}
     <div class="stat-row">
       <span>Safe cash left <span class="estimate-tag">ESTIMATE</span></span>
-      <span>₹{{ "{:,.2f}".format(summary['cash_left']) }}</span>
+      <span>{{ money(summary['cash_left']) }}</span>
     </div>
+    {% if balance_visible and cash_left_explain %}
+      <div class="stat-row muted">
+        <span>{{ cash_left_explain }}</span>
+      </div>
+    {% endif %}
     <div class="stat-row">
       <span>Friends</span>
       <span>{{ friends_count }}</span>

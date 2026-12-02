@@ -83,7 +83,8 @@ Students and young professionals lend to and borrow from friends to get through 
 - *Acceptance:* the month total changes when an expense is added or deleted.
 
 **F6. Affordability engine** (plain rules, no machine learning)
-- `cash_left = monthly_income - this_month_expenses - emergency_reserve`
+- `budget_headroom = monthly_income - this_month_expenses - emergency_reserve`
+- `cash_left = max(0, min(balance - emergency_reserve, budget_headroom))` (safe cash left can never exceed money actually held)
 - `safe_to_repay = min(amount_owed, max(0, cash_left))`
 - `safe_to_spend_or_lend = max(0, cash_left - amount_owed)`
 - Savings are shown as extra information and are not counted in cash_left.

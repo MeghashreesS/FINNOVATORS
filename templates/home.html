@@ -2,41 +2,51 @@
 {% block title %}Home{% endblock %}
 
 {% block content %}
-<h1 class="page-title">Hi, {{ user.name.split()[0] }}</h1>
-<p class="page-subtitle">Demo balance — Finnovators does not hold real money.</p>
-
-{% if active_parents %}
-  {% for p in active_parents %}
-  <div class="fin-card card-violet d-flex justify-content-between align-items-center">
-    <span class="small">Linked to {{ p['parent_name'] }} (read-only)</span>
-    <a href="{{ url_for('family.family') }}" class="btn btn-outline-teal btn-sm">Manage</a>
-  </div>
-  {% endfor %}
-{% endif %}
-
 <section class="hero-card" aria-label="Account balance">
   <div class="hero-label">
     <span>ACCOUNT BALANCE</span>
     <span class="demo-tag">DEMO</span>
     <span class="estimate-tag">ESTIMATE</span>
   </div>
-  <div class="hero-amount">₹{{ "{:,.2f}".format(balance) }}</div>
+  <div class="d-flex justify-content-between align-items-center gap-2">
+    <div class="hero-amount">{{ money(balance) }}</div>
+    {% if money_visible %}
+      <form method="post" action="{{ url_for('wallet.balance_hide') }}">
+        <button type="submit" class="btn btn-outline-teal btn-sm">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-6.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.77 21.77 0 0 1-2.16 3.19M1 1l22 22"/></svg>
+          Hide
+        </button>
+      </form>
+    {% else %}
+      <button type="button" class="btn btn-outline-teal btn-sm" data-bs-toggle="modal" data-bs-target="#revealBalanceModal">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        Show
+      </button>
+    {% endif %}
+  </div>
   <div class="hero-divider"></div>
   <div class="hero-split">
     <div>
       <div class="k">Safe cash left</div>
-      <div class="v">₹{{ "{:,.2f}".format(summary['cash_left']) }}</div>
+      <div class="v">{{ money(summary['cash_left']) }}</div>
     </div>
     <div>
       <div class="k">Owed to you</div>
-      <div class="v">₹{{ "{:,.2f}".format(summary['lent']) }}</div>
+      <div class="v">{{ money(summary['lent']) }}</div>
     </div>
   </div>
   <div class="hero-bar" aria-label="Monthly spending against income">
     <span style="width: {{ spend_pct }}%"></span>
   </div>
-  {% if summary['owed'] > 0 %}
-    <div class="hero-note">₹{{ "{:,.2f}".format(summary['owed']) }} of this is borrowed</div>
+  {% if not money_visible %}
+    <div class="hero-note">Amounts hidden. Tap Show to reveal them.</div>
+  {% else %}
+    {% if cash_left_explain %}
+      <div class="hero-note">{{ cash_left_explain }}</div>
+    {% endif %}
+    {% if summary['owed'] > 0 %}
+      <div class="hero-note">{{ money(summary['owed']) }} of this is borrowed</div>
+    {% endif %}
   {% endif %}
 </section>
 
@@ -59,6 +69,19 @@
             <button type="submit" class="btn btn-teal btn-sm">Mark as sent</button>
           </form>
         </div>
+      {% elif item['kind'] == 'tx_received' %}
+        <div class="person-row">
+          <div class="avatar av-{{ item['other_id'] % 6 }}">{{ item['other_name'][:1]|upper }}</div>
+          <a href="{{ item['url'] }}" class="person-main text-decoration-none text-reset">
+            <div class="person-name">{{ item['text'] }}</div>
+            <div class="person-sub">{{ item['sub'] }}</div>
+          </a>
+          {% if item.get('receipt_url') %}
+            <a href="#" class="receipt-thumb" data-bs-toggle="modal" data-bs-target="#receiptModal" data-src="{{ item['receipt_url'] }}">
+              <img src="{{ item['receipt_url'] }}" width="44" height="44" loading="lazy" alt="Payment proof" class="rounded">
+            </a>
+          {% endif %}
+        </div>
       {% else %}
         <a href="{{ item['url'] }}" class="person-row text-decoration-none text-reset">
           <span class="person-main">{{ item['text'] }}</span>
@@ -70,19 +93,51 @@
 </section>
 {% endif %}
 
-<section class="fin-card" aria-label="Your loans">
-  <div class="duo">
-    <div>
-      <div class="k">You owe</div>
-      <div class="v v-out">₹{{ "{:,.2f}".format(summary['owed']) }}</div>
-    </div>
-    <div class="duo-rule" aria-hidden="true"></div>
-    <div>
-      <div class="k">Owed to you</div>
-      <div class="v v-in">₹{{ "{:,.2f}".format(summary['lent']) }}</div>
-    </div>
-  </div>
+<div class="section-head"><h2 class="section-title">Money</h2></div>
+<div class="tile-grid">
+  <a href="{{ url_for('wallet.send_money') }}" class="tile">
+    <span class="tile-ico amber"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    <span class="tile-lbl">Send</span>
+  </a>
+  <a href="{{ url_for('loans.lend') }}" class="tile">
+    <span class="tile-ico amber"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
+    <span class="tile-lbl">Lend</span>
+  </a>
+  <a href="{{ url_for('loans.borrow') }}" class="tile">
+    <span class="tile-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M17 7 7 17M17 17H7V7"/></svg></span>
+    <span class="tile-lbl">Borrow</span>
+  </a>
+  <a href="{{ url_for('splits.split_new') }}" class="tile">
+    <span class="tile-ico violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M16 3h5v5M8 3H3v5M21 3l-7 7M3 3l7 7M12 10v11"/></svg></span>
+    <span class="tile-lbl">Split a bill</span>
+  </a>
+</div>
 
+<div class="section-head"><h2 class="section-title">More</h2></div>
+<div class="tile-grid">
+  <a href="{{ url_for('money.spend') }}" class="tile">
+    <span class="tile-ico rose"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+    <span class="tile-lbl">Add expense</span>
+  </a>
+  <a href="{{ url_for('money.repay_check') }}" class="tile">
+    <span class="tile-ico sky"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5M12 17h.01"/></svg></span>
+    <span class="tile-lbl">Can I repay?</span>
+  </a>
+  <a href="{{ url_for('friends.scan') }}" class="tile">
+    <span class="tile-ico lime"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14v7"/></svg></span>
+    <span class="tile-lbl">Scan QR</span>
+  </a>
+  <a href="{{ url_for('extras.banks') }}" class="tile">
+    <span class="tile-ico violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M3 18h18M12 3l9 5H3l9-5Z"/></svg></span>
+    <span class="tile-lbl">Bank loans</span>
+  </a>
+</div>
+
+<div class="section-head">
+  <h2 class="section-title">People</h2>
+  <a href="{{ url_for('loans.loans_list') }}" class="section-link">See all →</a>
+</div>
+<section class="fin-card" aria-label="People">
   {% if recent_loans %}
     {% for loan in recent_loans %}
       <div class="person-row">
@@ -98,14 +153,13 @@
         </div>
         <div class="person-amt">
           <div class="a {{ 'v-in' if loan['role'] == 'lender' else 'v-out' }}">
-            ₹{{ "{:,.2f}".format(loan['left']) }}
+            {{ money(loan['left']) }}
           </div>
-          <div class="s">left of ₹{{ "{:,.2f}".format(loan['amount']) }}</div>
+          <div class="s">left of {{ money(loan['amount']) }}</div>
           <span class="status-badge status-{{ loan['status'] }}">{{ loan['status'].replace('_', ' ') }}</span>
         </div>
       </div>
     {% endfor %}
-    <a href="{{ url_for('loans.loans_list') }}" class="section-link">See all loans →</a>
   {% else %}
     <div class="empty">
       <p>No loans yet. <a href="{{ url_for('loans.lend') }}">Lend money</a></p>
@@ -113,55 +167,36 @@
   {% endif %}
 </section>
 
-<div class="actions" aria-label="Quick actions">
-  <a href="{{ url_for('wallet.send_money') }}" class="action">
-    <span class="action-ico out">→</span>
-    <span>Send</span>
-  </a>
-  <a href="{{ url_for('loans.lend') }}" class="action">
-    <span class="action-ico out">↗</span>
-    <span>Lend</span>
-  </a>
-  <a href="{{ url_for('loans.borrow') }}" class="action">
-    <span class="action-ico">↙</span>
-    <span>Borrow</span>
-  </a>
-  <a href="{{ url_for('money.spend') }}" class="action">
-    <span class="action-ico violet">+</span>
-    <span>Add expense</span>
-  </a>
-</div>
-
 <div class="section-head"><h2 class="section-title">This month</h2></div>
-<section class="fin-card card-strip" aria-label="This month">
+<section class="fin-card" aria-label="This month">
   <div class="stat-list">
     <div class="stat-row">
       <span class="stat-label"><span class="stat-ico ico-teal"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>Monthly income</span>
-      <span class="stat-value v-in">₹{{ "{:,.2f}".format(summary['income']) }}</span>
+      <span class="stat-value v-in">{{ money(summary['income']) }}</span>
     </div>
     <div class="stat-row">
       <span class="stat-label"><span class="stat-ico ico-amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></svg></span>Spent this month</span>
-      <span class="stat-value v-out">₹{{ "{:,.2f}".format(summary['spent']) }}</span>
+      <span class="stat-value v-out">{{ money(summary['spent']) }}</span>
     </div>
     <div class="stat-row">
       <span class="stat-label"><span class="stat-ico ico-violet"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>Emergency reserve</span>
-      <span class="stat-value v-out">₹{{ "{:,.2f}".format(summary['reserve']) }}</span>
+      <span class="stat-value v-out">{{ money(summary['reserve']) }}</span>
     </div>
     <div class="stat-row">
       <span class="stat-label"><span class="stat-ico ico-rose"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9 11l3 3L22 4"/></svg></span>Safe to repay</span>
-      <span class="stat-value">₹{{ "{:,.2f}".format(summary['safe_to_repay']) }}</span>
+      <span class="stat-value">{{ money(summary['safe_to_repay']) }}</span>
     </div>
     <div class="stat-row">
       <span class="stat-label"><span class="stat-ico ico-sky"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"/></svg></span>Safe to spend or lend</span>
-      <span class="stat-value v-in">₹{{ "{:,.2f}".format(summary['safe_to_spend_or_lend']) }}</span>
+      <span class="stat-value v-in">{{ money(summary['safe_to_spend_or_lend']) }}</span>
     </div>
     <div class="stat-row total">
       <span>Safe cash left</span>
-      <span>₹{{ "{:,.2f}".format(summary['cash_left']) }}</span>
+      <span>{{ money(summary['cash_left']) }}</span>
     </div>
     <div class="stat-row muted">
       <span>Savings · not counted in cash left</span>
-      <span>₹{{ "{:,.2f}".format(summary['savings']) }}</span>
+      <span>{{ money(summary['savings']) }}</span>
     </div>
   </div>
 </section>

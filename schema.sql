@@ -158,3 +158,9 @@ CREATE TABLE IF NOT EXISTS contacts (
 
 ALTER TABLE repayments ADD COLUMN note         TEXT;
 ALTER TABLE repayments ADD COLUMN receipt_file TEXT;
+
+ALTER TABLE transactions ADD COLUMN receipt_file TEXT;
+ALTER TABLE loans        ADD COLUMN receipt_file TEXT;
+ALTER TABLE loans        ADD COLUMN note         TEXT;
+
+ALTER TABLE repayments ADD COLUMN method TEXT DEFAULT 'app';
